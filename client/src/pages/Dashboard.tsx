@@ -64,7 +64,7 @@ function EnrolledCard({
             <div className="w-6 h-6 bg-primary rounded-full flex items-center justify-center flex-shrink-0">
               <CheckCircle2 className="w-4 h-4 text-white" />
             </div>
-            <span className="text-xs font-semibold text-primary uppercase tracking-wide">Sua inscrição</span>
+            <h2 className="text-xs font-semibold text-primary uppercase tracking-wide">Sua inscrição</h2>
           </div>
           <h3 className="font-bold text-foreground text-lg leading-tight mt-1">{elective.name}</h3>
           <p className="text-sm text-muted-foreground mt-0.5">{elective.teacherName}</p>
@@ -376,15 +376,9 @@ export default function Dashboard() {
         {/* Outras eletivas */}
         {!falhou && !carregando && otherElectives.length > 0 && (
           <div>
-            {enrolledElective ? (
-              <p className="text-xs text-muted-foreground mb-3 font-medium uppercase tracking-wide">
-                Outras eletivas
-              </p>
-            ) : (
-              <p className="text-xs text-muted-foreground mb-3 font-medium uppercase tracking-wide">
-                Escolha uma eletiva
-              </p>
-            )}
+            <h2 className="text-xs text-muted-foreground mb-3 font-medium uppercase tracking-wide">
+              {enrolledElective ? "Outras eletivas" : "Escolha uma eletiva"}
+            </h2>
 
             <p role="status" className="text-xs text-muted-foreground mb-3 flex items-center gap-2">
               {connected ? <><span aria-hidden="true" className="live-dot" />Vagas ao vivo</> : "Reconectando às vagas ao vivo..."}
