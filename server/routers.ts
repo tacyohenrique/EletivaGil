@@ -9,6 +9,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { adminProcedure, getSessionStudent, getStudentToken, isAdmin, STUDENT_COOKIE, studentProcedure } from "./session";
 import {
+  countEnrollmentsByElective,
   createStudentSession,
   deleteStudentSession,
   enrollStudent,
@@ -174,8 +175,10 @@ export const appRouter = router({
 
     myEnrollment: studentProcedure.query(async ({ ctx }) => {
       const { student } = ctx;
-      const enrollment = await getStudentEnrollment(student.id);
-      return enrollment ?? null;
+      const eletiva = await getStudentEnrollment(student.id);
+      if (!eletiva) return null;
+      const enrolledCount = await countEnrollmentsByElective(eletiva.id);
+      return { ...eletiva, enrolledCount, isFull: enrolledCount >= eletiva.maxStudents };
     }),
 
     // Get enrollment period for the student's year

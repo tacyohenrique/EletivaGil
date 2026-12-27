@@ -97,6 +97,22 @@ describe("inscrição do aluno", () => {
   });
 });
 
+it("mostra a inscrição de uma eletiva desativada e deixa escolher outra", async () => {
+  const { caller } = await novoAluno();
+  const { caller: admin } = await novoAluno(true);
+  const { electiveId } = await admin.adminExtended.createElective({
+    name: "Dança", teacherName: "Docente", year: 2, track: "DS", maxStudents: 5,
+  });
+  await caller.enrollment.enroll({ electiveId });
+  await admin.admin.updateElective({ id: electiveId, isActive: false });
+
+  expect((await caller.electives.available()).some(e => e.id === electiveId)).toBe(false);
+  expect(await caller.electives.myEnrollment()).toMatchObject({ id: electiveId, isActive: false, enrolledCount: 1 });
+  await caller.enrollment.unenroll({ electiveId });
+  await caller.enrollment.enroll({ electiveId: eletivaDS });
+  expect(await caller.electives.myEnrollment()).toMatchObject({ id: eletivaDS, isActive: true });
+});
+
 describe("administração", () => {
   it("reconhece o administrador e recusa o aluno comum", async () => {
     const aluno = await novoAluno();

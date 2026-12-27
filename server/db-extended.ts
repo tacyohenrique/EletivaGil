@@ -141,15 +141,18 @@ export async function deleteElective(id: number): Promise<"deleted" | "has_stude
 }
 
 // ─── Student Enrollment Management ───────────────────────────────────────────
-export async function getStudentEnrollment(studentId: number): Promise<any | undefined> {
+/** Inclui a eletiva desativada: o aluno precisa vê-la para cancelar e escolher outra. */
+export async function getStudentEnrollment(studentId: number) {
   const db = await getDb();
   if (!db) return undefined;
   const result = await db
     .select({
-      enrollmentId: enrollments.id,
-      electiveId: enrollments.electiveId,
-      electiveName: electives.name,
+      id: electives.id,
+      name: electives.name,
       teacherName: electives.teacherName,
+      description: electives.description,
+      maxStudents: electives.maxStudents,
+      isActive: electives.isActive,
       enrolledAt: enrollments.enrolledAt,
     })
     .from(enrollments)

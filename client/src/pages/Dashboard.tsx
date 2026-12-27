@@ -46,7 +46,7 @@ function EnrolledCard({
   isLoading,
   periodOpen,
 }: {
-  elective: { id: number; name: string; teacherName: string; description?: string | null };
+  elective: { id: number; name: string; teacherName: string; description?: string | null; isActive: boolean };
   enrolledCount: number;
   maxStudents: number;
   onUnenroll: () => void;
@@ -72,7 +72,14 @@ function EnrolledCard({
         <Badge className="bg-primary text-white border-0 flex-shrink-0">Inscrito ✓</Badge>
       </div>
 
-      <VacancyBar enrolled={enrolledCount} max={maxStudents} />
+      {elective.isActive ? (
+        <VacancyBar enrolled={enrolledCount} max={maxStudents} />
+      ) : (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          A coordenação desativou esta eletiva.{" "}
+          {periodOpen ? "Cancele a inscrição para escolher outra." : "Procure a coordenação para escolher outra."}
+        </p>
+      )}
 
       {periodOpen && (
         <div className="mt-4 pt-4 border-t border-primary/20">
@@ -241,14 +248,13 @@ export default function Dashboard() {
   });
 
   const isActionLoading = enrollMutation.isPending || unenrollMutation.isPending;
-  const enrolledElectiveId = myEnrollment?.electiveId ?? null;
 
-  // Separa eletiva inscrita das outras
-  const enrolledElective = electives.find((e) => e.id === enrolledElectiveId) ?? null;
-  const otherElectives = electives.filter((e) => e.id !== enrolledElectiveId);
+  // A inscrição vem à parte: a lista só traz as eletivas ativas
+  const enrolledElective = myEnrollment ?? null;
+  const otherElectives = electives.filter((e) => e.id !== enrolledElective?.id);
 
   // Até o WebSocket responder, vale a contagem que veio com a lista
-  function getVacancyData(elective: (typeof electives)[number]) {
+  function getVacancyData(elective: { id: number; enrolledCount: number; maxStudents: number; isFull: boolean }) {
     const aoVivo = vacancies[elective.id];
     return {
       enrolled: aoVivo?.enrolledCount ?? elective.enrolledCount,
@@ -379,7 +385,7 @@ export default function Dashboard() {
         )}
 
         {/* Estado vazio — sem eletivas para o ano */}
-        {!electivesLoading && electives.length === 0 && (
+        {!electivesLoading && electives.length === 0 && !enrolledElective && (
           <div className="text-center py-12">
             <BookOpen className="w-12 h-12 mx-auto mb-3 text-muted-foreground/30" />
             <p className="text-muted-foreground">Nenhuma eletiva disponível para a sua turma.</p>
