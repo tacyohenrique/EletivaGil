@@ -1,4 +1,7 @@
+import { TRPCError } from "@trpc/server";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { getDb } from "../db";
 import { notifyOwner } from "./notification";
 import { adminProcedure, publicProcedure, router } from "./trpc";
 
@@ -9,9 +12,17 @@ export const systemRouter = router({
         timestamp: z.number().min(0, "timestamp cannot be negative"),
       })
     )
-    .query(() => ({
-      ok: true,
-    })),
+    .query(async () => {
+      try {
+        const db = await getDb();
+        if (!db) throw new Error("DATABASE_URL não está configurada");
+        await db.execute(sql`select 1`);
+      } catch (cause) {
+        console.error("[Saúde] O banco não respondeu:", cause);
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "O banco não respondeu" });
+      }
+      return { ok: true };
+    }),
 
   notifyOwner: adminProcedure
     .input(
