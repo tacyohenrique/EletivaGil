@@ -200,10 +200,21 @@ function ClosedPeriodBanner({ inicio, encerrado }: { inicio?: Date; encerrado: b
   );
 }
 
+// ─── Aviso de falha do servidor ───────────────────────────────────────────────
+function FalhaDoServidor({ onTentar }: { onTentar: () => void }) {
+  return (
+    <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center text-amber-900">
+      <p className="font-semibold">Não conseguimos falar com o servidor.</p>
+      <p className="text-sm mt-1">Não é problema no seu cadastro. Confira a internet e tente de novo.</p>
+      <Button className="mt-4" onClick={onTentar}>Tentar de novo</Button>
+    </div>
+  );
+}
+
 // ─── Dashboard principal ──────────────────────────────────────────────────────
 export default function Dashboard() {
   const [, navigate] = useLocation();
-  const { student, isLoading: authLoading } = useStudentAuth();
+  const { student, isLoading: authLoading, semResposta, refetch } = useStudentAuth();
   const utils = trpc.useUtils();
   const logoutMutation = trpc.studentAuth.logout.useMutation({
     onSuccess: async () => {
@@ -216,19 +227,25 @@ export default function Dashboard() {
   const { vacancies, connected } = useVacancies();
 
   useEffect(() => {
-    if (!authLoading && !student) navigate("/login");
-  }, [authLoading, student, navigate]);
+    if (!authLoading && !semResposta && !student) navigate("/login");
+  }, [authLoading, semResposta, student, navigate]);
 
   const year = student?.classroom?.year ?? 1;
   const classroomName = student?.classroom?.name ?? "";
   const classroomColorHex = student?.classroom?.colorHex ?? "#2980B9";
 
-  const { data: electives = [], isLoading: electivesLoading } = trpc.electives.available.useQuery(undefined, {
-    enabled: !!student,
-  });
+  const electivesQuery = trpc.electives.available.useQuery(undefined, { enabled: !!student });
+  const enrollmentQuery = trpc.electives.myEnrollment.useQuery(undefined, { enabled: !!student });
+  const periodQuery = useEnrollmentPeriod(!!student);
+  const { data: electives = [] } = electivesQuery;
+  const { data: myEnrollment } = enrollmentQuery;
+  const { data: period } = periodQuery;
 
-  const { data: myEnrollment } = trpc.electives.myEnrollment.useQuery(undefined, { enabled: !!student });
-  const { data: period } = useEnrollmentPeriod(!!student);
+  // Sem uma das três respostas a página diria algo errado, como "escolha uma eletiva" a quem já escolheu
+  const consultas = [electivesQuery, enrollmentQuery, periodQuery];
+  const falhas = consultas.filter(q => q.isError && q.data === undefined);
+  const falhou = falhas.length > 0;
+  const carregando = !falhou && consultas.some(q => q.data === undefined);
   const isEnrollmentOpen = period?.situacao === "aberto";
 
   const enrollMutation = trpc.enrollment.enroll.useMutation({
@@ -271,6 +288,14 @@ export default function Dashboard() {
           <p className="text-sm text-muted-foreground">Carregando...</p>
         </div>
       </div>
+    );
+  }
+
+  if (semResposta) {
+    return (
+      <main className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <FalhaDoServidor onTentar={refetch} />
+      </main>
     );
   }
 
@@ -333,8 +358,10 @@ export default function Dashboard() {
           </p>
         )}
 
+        {falhou && <FalhaDoServidor onTentar={() => falhas.forEach(q => q.refetch())} />}
+
         {/* Eletiva inscrita — em destaque */}
-        {enrolledElective && (
+        {!falhou && enrolledElective && (
           <div className="mb-6">
             <EnrolledCard
               elective={enrolledElective}
@@ -348,7 +375,7 @@ export default function Dashboard() {
         )}
 
         {/* Outras eletivas */}
-        {!electivesLoading && otherElectives.length > 0 && (
+        {!falhou && !carregando && otherElectives.length > 0 && (
           <div>
             {enrolledElective ? (
               <p className="text-xs text-muted-foreground mb-3 font-medium uppercase tracking-wide">
@@ -385,7 +412,7 @@ export default function Dashboard() {
         )}
 
         {/* Estado vazio — sem eletivas para o ano */}
-        {!electivesLoading && electives.length === 0 && !enrolledElective && (
+        {!falhou && !carregando && electives.length === 0 && !enrolledElective && (
           <div className="text-center py-12">
             <BookOpen className="w-12 h-12 mx-auto mb-3 text-muted-foreground/30" />
             <p className="text-muted-foreground">Nenhuma eletiva disponível para a sua turma.</p>
@@ -393,7 +420,7 @@ export default function Dashboard() {
         )}
 
         {/* Loading */}
-        {electivesLoading && (
+        {carregando && (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-32 rounded-xl bg-muted animate-pulse" />
