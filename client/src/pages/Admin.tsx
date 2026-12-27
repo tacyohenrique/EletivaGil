@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Edit2, Users, BookOpen, ChevronRight, FileSpreadsheet,
-  FileText, ArrowLeft, Loader2, School, Calendar, Plus, ToggleLeft,
+  FileText, Loader2, School, Calendar, Plus, ToggleLeft,
   ToggleRight, Clock, CheckCircle2, XCircle, AlertCircle, ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -696,9 +696,6 @@ export default function Admin() {
           <div className="flex items-center gap-2">
             <img src="/images/governo.png" alt="" className="h-7 w-auto object-contain hidden md:block mr-1"
               onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-            <Button variant="ghost" size="sm" className="text-white/70 hover:text-white hover:bg-white/10 rounded-lg" onClick={() => navigate("/login")}>
-              <ArrowLeft className="w-4 h-4 mr-1.5" /><span className="hidden sm:inline">Voltar</span>
-            </Button>
             <Button variant="ghost" size="sm" className="text-white/70 hover:text-white hover:bg-white/10 rounded-lg"
               onClick={() => logoutM.mutate()} disabled={logoutM.isPending}>
               Sair

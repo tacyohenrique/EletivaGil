@@ -81,6 +81,13 @@ export default function Login() {
     onError: (err) => setError(err.message),
   });
 
+  // Quem já entrou não precisa preencher de novo
+  const { student } = useStudentAuth();
+  const { data: administra } = trpc.admin.access.useQuery();
+  useEffect(() => {
+    if (administra || (administra === false && student)) navigate(paginaInicial(administra, voltar), { replace: true });
+  }, [administra, student, voltar, navigate]);
+
   function handleDia(v: string) {
     const c = v.replace(/\D/g, "").slice(0, 2);
     setDia(c);
