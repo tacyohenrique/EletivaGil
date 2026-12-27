@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { io, Socket } from "socket.io-client";
+import { useEffect, useState } from "react";
+import { io } from "socket.io-client";
+import { trpc } from "@/lib/trpc";
 
 export interface VacancyInfo {
   id: number;
@@ -11,7 +12,7 @@ export interface VacancyInfo {
 export function useVacancies() {
   const [vacancies, setVacancies] = useState<Record<number, VacancyInfo>>({});
   const [connected, setConnected] = useState(false);
-  const socketRef = useRef<Socket | null>(null);
+  const utils = trpc.useUtils();
 
   useEffect(() => {
     const socket = io(window.location.origin, {
@@ -19,11 +20,16 @@ export function useVacancies() {
       transports: ["websocket", "polling"],
     });
 
-    socketRef.current = socket;
-
+    // Depois de uma queda, a página pode ter perdido algum aviso
+    let jaConectou = false;
     socket.on("connect", () => {
       setConnected(true);
+      if (jaConectou) utils.electives.invalidate();
+      jaConectou = true;
     });
+
+    // Período, eletivas ou inscrição mudaram no painel
+    socket.on("painel_mudou", () => utils.electives.invalidate());
 
     socket.on("disconnect", () => {
       setConnected(false);
@@ -40,7 +46,7 @@ export function useVacancies() {
     return () => {
       socket.disconnect();
     };
-  }, []);
+  }, [utils]);
 
   return { vacancies, connected };
 }

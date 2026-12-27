@@ -336,7 +336,7 @@ export const appRouter = router({
           });
         }
         await logAuditAction("update_elective", ctx.admin, id, "elective", data);
-        await broadcast();
+        await broadcast({ recarregar: true });
         return { success: true };
       }),
 
@@ -358,6 +358,7 @@ export const appRouter = router({
       .mutation(async ({ input, ctx }) => {
         validarPeriodo(await salvarPeriodo({ novo: { ...input, isActive: true } }));
         await logAuditAction("create_period", ctx.admin, undefined, "enrollment_period", input);
+        await broadcast({ recarregar: true });
         return { success: true };
       }),
 
@@ -374,6 +375,7 @@ export const appRouter = router({
         const { id, ...data } = input;
         validarPeriodo(await salvarPeriodo({ id, dados: data }));
         await logAuditAction("update_period", ctx.admin, id, "enrollment_period", data);
+        await broadcast({ recarregar: true });
         return { success: true };
       }),
   }),

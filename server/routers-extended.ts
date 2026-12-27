@@ -28,7 +28,7 @@ export const adminExtendedRouter = router({
     .mutation(async ({ input, ctx }) => {
       const resultado = await abrirAnoLetivo(input.year);
       if (resultado !== "aberto") throw new TRPCError({ code: "CONFLICT", message: ANO_RECUSADO[resultado] });
-      await broadcast();
+      await broadcast({ recarregar: true });
       await logAuditAction("open_school_year", ctx.admin, undefined, "school_year", { name: String(input.year) });
       return { success: true };
     }),
@@ -51,7 +51,7 @@ export const adminExtendedRouter = router({
           ...input,
           isActive: true,
         });
-        await broadcast();
+        await broadcast({ recarregar: true });
         await logAuditAction("create_elective", ctx.admin, electiveId, "elective", input);
         return { success: true, electiveId };
       } catch (error) {
@@ -74,7 +74,7 @@ export const adminExtendedRouter = router({
       if (resultado === "has_students") {
         throw new TRPCError({ code: "CONFLICT", message: "Troque os alunos de eletiva antes de excluir, ou desative-a" });
       }
-      await broadcast();
+      await broadcast({ recarregar: true });
       await logAuditAction("delete_elective", ctx.admin, input.electiveId, "elective", { name: eletiva.name });
       return { success: true };
     }),
@@ -95,7 +95,7 @@ export const adminExtendedRouter = router({
           message: resultado === "full" ? "A eletiva escolhida está lotada" : "Eletiva indisponível",
         });
       }
-      await broadcast();
+      await broadcast({ recarregar: true });
       await logAuditAction("move_student", ctx.admin, input.studentId, "student", {
         electiveId: input.electiveId,
       });
@@ -107,7 +107,7 @@ export const adminExtendedRouter = router({
     .mutation(async ({ input, ctx }) => {
       try {
         await removeStudentFromElective(input.studentId);
-        await broadcast();
+        await broadcast({ recarregar: true });
         await logAuditAction("remove_student", ctx.admin, input.studentId, "student");
         return { success: true };
       } catch (error) {
