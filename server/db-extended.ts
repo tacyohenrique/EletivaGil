@@ -3,6 +3,7 @@ import {
   enrollmentPeriods,
   electives,
   enrollments,
+  schoolYears,
   students,
   auditLogs,
   type InsertEnrollmentPeriod,
@@ -10,6 +11,33 @@ import {
   type InsertElective,
 } from "../drizzle/schema";
 import { anoAtual, getDb, turmaDoAluno } from "./db";
+
+// ─── School Year Functions ───────────────────────────────────────────────────
+/**
+ * Abre o ano seguinte ao atual. Nada é apagado: o que está no banco continua no ano em que foi feito.
+ * Quem chama informa o ano, para dois cliques seguidos não abrirem dois anos.
+ */
+export async function abrirAnoLetivo(year: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco indisponível");
+  return db.transaction(async tx => {
+    const [atual] = await tx.select().from(schoolYears).orderBy(desc(schoolYears.year)).limit(1).for("update");
+    if (atual && year !== atual.year + 1) return "fora_de_ordem" as const;
+    if (year > new Date().getFullYear() + 1) return "cedo_demais" as const;
+
+    const agora = new Date();
+    const [aberto] = await tx.select().from(enrollmentPeriods).where(and(
+      eq(enrollmentPeriods.schoolYear, anoAtual),
+      eq(enrollmentPeriods.isActive, true),
+      lt(enrollmentPeriods.startDate, agora),
+      gt(enrollmentPeriods.endDate, agora)
+    )).limit(1);
+    if (aberto) return "inscricoes_abertas" as const;
+
+    const [resultado] = await tx.insert(schoolYears).ignore().values({ year });
+    return resultado.affectedRows === 1 ? ("aberto" as const) : ("fora_de_ordem" as const);
+  });
+}
 
 // ─── Enrollment Period Functions ─────────────────────────────────────────────
 export async function getEnrollmentPeriodByYear(year: number): Promise<EnrollmentPeriod | undefined> {

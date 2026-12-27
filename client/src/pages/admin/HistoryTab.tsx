@@ -8,6 +8,7 @@ const ACOES: Record<string, string> = {
   remove_student: "retirou da eletiva",
   create_period: "criou um período de inscrição",
   update_period: "alterou um período de inscrição",
+  open_school_year: "abriu o ano letivo de",
 };
 
 export default function HistoryTab() {

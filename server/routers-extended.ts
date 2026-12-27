@@ -5,6 +5,7 @@ import { getElectiveById } from "./db";
 import { adminProcedure } from "./session";
 import { broadcast } from "./vacancies";
 import {
+  abrirAnoLetivo,
   createElectiveExtended,
   deleteElective,
   getAuditLogs,
@@ -14,7 +15,24 @@ import {
 } from "./db-extended";
 
 // ─── Extended Admin Router ───────────────────────────────────────────────────
+const ANO_RECUSADO = {
+  fora_de_ordem: "Este ano letivo já foi aberto. Atualize a página.",
+  cedo_demais: "Ainda é cedo para abrir esse ano letivo.",
+  inscricoes_abertas: "Há inscrições abertas. Espere o período terminar ou desative-o antes de abrir o ano novo.",
+};
+
 export const adminExtendedRouter = router({
+  // ─── School Year Management ──────────────────────────────────────────────
+  openSchoolYear: adminProcedure
+    .input(z.object({ year: z.number().int() }))
+    .mutation(async ({ input, ctx }) => {
+      const resultado = await abrirAnoLetivo(input.year);
+      if (resultado !== "aberto") throw new TRPCError({ code: "CONFLICT", message: ANO_RECUSADO[resultado] });
+      await broadcast();
+      await logAuditAction("open_school_year", ctx.admin, undefined, "school_year", { name: String(input.year) });
+      return { success: true };
+    }),
+
   // ─── Elective Management ─────────────────────────────────────────────────
   createElective: adminProcedure
     .input(
