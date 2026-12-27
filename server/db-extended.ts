@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import {
   enrollmentPeriods,
   electives,
@@ -40,21 +40,14 @@ export async function abrirAnoLetivo(year: number) {
 }
 
 // ─── Enrollment Period Functions ─────────────────────────────────────────────
-export async function getEnrollmentPeriodByYear(year: number): Promise<EnrollmentPeriod | undefined> {
+export async function getActivePeriodsByYear(year: number): Promise<EnrollmentPeriod[]> {
   const db = await getDb();
-  if (!db) return undefined;
-  const result = await db
-    .select()
-    .from(enrollmentPeriods)
-    .where(and(
-      eq(enrollmentPeriods.schoolYear, anoAtual),
-      eq(enrollmentPeriods.year, year),
-      eq(enrollmentPeriods.isActive, true),
-      gte(enrollmentPeriods.endDate, new Date())
-    ))
-    .orderBy(asc(enrollmentPeriods.startDate))
-    .limit(1);
-  return result[0] ?? undefined;
+  if (!db) return [];
+  return db.select().from(enrollmentPeriods).where(and(
+    eq(enrollmentPeriods.schoolYear, anoAtual),
+    eq(enrollmentPeriods.year, year),
+    eq(enrollmentPeriods.isActive, true)
+  ));
 }
 
 export async function isEnrollmentPeriodActive(year: number): Promise<boolean> {

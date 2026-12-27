@@ -30,13 +30,14 @@ import {
   updateElective,
 } from "./db";
 import {
-  getEnrollmentPeriodByYear,
+  getActivePeriodsByYear,
   isEnrollmentPeriodActive,
   getStudentEnrollment,
   getAllEnrollmentPeriods,
   salvarPeriodo,
   logAuditAction,
 } from "./db-extended";
+import { situacaoDoPeriodo } from "./periodo";
 import { broadcast } from "./vacancies";
 import { adminExtendedRouter } from "./routers-extended";
 import { limparFalhas, minutosDeEspera, registrarFalha } from "./login-limit";
@@ -181,20 +182,10 @@ export const appRouter = router({
       return { ...eletiva, enrolledCount, isFull: enrolledCount >= eletiva.maxStudents };
     }),
 
-    // Get enrollment period for the student's year
+    // Situação das inscrições para o ano da turma do aluno
     enrollmentPeriod: studentProcedure.query(async ({ ctx }) => {
-      const { student } = ctx;
-      const classroom = await getClassroomById(student.classroomId);
-      if (!classroom) return null;
-      return getEnrollmentPeriodByYear(classroom.year);
-    }),
-
-    // Check if enrollment period is active
-    isEnrollmentOpen: studentProcedure.query(async ({ ctx }) => {
-      const { student } = ctx;
-      const classroom = await getClassroomById(student.classroomId);
-      if (!classroom) return false;
-      return isEnrollmentPeriodActive(classroom.year);
+      const classroom = await getClassroomById(ctx.student.classroomId);
+      return situacaoDoPeriodo(classroom ? await getActivePeriodsByYear(classroom.year) : []);
     }),
   }),
 

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useEnrollmentPeriod } from "@/hooks/useEnrollmentPeriod";
 import { useStudentAuth } from "@/hooks/useStudentAuth";
 import { useVacancies } from "@/hooks/useVacancies";
 import { Button } from "@/components/ui/button";
@@ -182,13 +183,12 @@ function AvailableCard({
 }
 
 // ─── Banner de período fechado ────────────────────────────────────────────────
-function ClosedPeriodBanner({ period }: { period?: { startDate: string | Date; endDate: string | Date } | null }) {
-  const now = new Date();
-  const start = period?.startDate ? new Date(period.startDate) : null;
-
-  const msg = start && start > now
-    ? `As inscrições abrem em ${format(start, "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}.`
-    : "O período de inscrições está encerrado.";
+function ClosedPeriodBanner({ inicio, encerrado }: { inicio?: Date; encerrado: boolean }) {
+  const msg = inicio
+    ? `As inscrições abrem em ${format(inicio, "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}.`
+    : encerrado
+      ? "O período de inscrições está encerrado."
+      : "As inscrições ainda não têm data marcada.";
 
   return (
     <Alert className="border-amber-300 bg-amber-50 mb-6">
@@ -228,8 +228,8 @@ export default function Dashboard() {
   });
 
   const { data: myEnrollment } = trpc.electives.myEnrollment.useQuery(undefined, { enabled: !!student });
-  const { data: enrollmentPeriod } = trpc.electives.enrollmentPeriod.useQuery(undefined, { enabled: !!student });
-  const { data: isEnrollmentOpen } = trpc.electives.isEnrollmentOpen.useQuery(undefined, { enabled: !!student });
+  const { data: period } = useEnrollmentPeriod(!!student);
+  const isEnrollmentOpen = period?.situacao === "aberto";
 
   const enrollMutation = trpc.enrollment.enroll.useMutation({
     onSuccess: async () => {
@@ -319,16 +319,16 @@ export default function Dashboard() {
         </div>
 
         {/* Banner de período fechado */}
-        {isEnrollmentOpen === false && (
-          <ClosedPeriodBanner period={enrollmentPeriod} />
+        {period && !isEnrollmentOpen && (
+          <ClosedPeriodBanner inicio={period.startDate} encerrado={period.situacao === "encerrado"} />
         )}
 
-        {isEnrollmentOpen && enrollmentPeriod && (
+        {isEnrollmentOpen && period.endDate && (
           <p className="mb-6 flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
             <Clock aria-hidden="true" className="w-4 h-4 text-primary flex-shrink-0" />
             <span>
               Inscrições abertas até{" "}
-              <strong>{format(new Date(enrollmentPeriod.endDate), "dd/MM 'às' HH:mm", { locale: ptBR })}</strong>.
+              <strong>{format(period.endDate, "dd/MM 'às' HH:mm", { locale: ptBR })}</strong>.
             </span>
           </p>
         )}
@@ -342,7 +342,7 @@ export default function Dashboard() {
               maxStudents={getVacancyData(enrolledElective).max}
               onUnenroll={() => unenrollMutation.mutate({ electiveId: enrolledElective.id })}
               isLoading={isActionLoading}
-              periodOpen={!!isEnrollmentOpen}
+              periodOpen={isEnrollmentOpen}
             />
           </div>
         )}
