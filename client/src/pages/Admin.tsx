@@ -454,6 +454,18 @@ function YearPanel({ year, electives, soConsulta, onRefetch }: { year: number; e
     onSuccess: () => { toast.success("Eletiva atualizada!"); onRefetch(); },
     onError: e => toast.error(e.message),
   });
+  const utils = trpc.useUtils();
+
+  const alternar = async (eletiva: ElectiveWithCount) => {
+    if (eletiva.isActive) {
+      // Conta de novo: o painel pode estar aberto desde antes das inscrições
+      const lista = await utils.admin.listElectives.fetch().catch(() => electives);
+      const inscritos = lista.find(e => e.id === eletiva.id)?.enrolledCount ?? 0;
+      const quem = inscritos === 1 ? "1 aluno está inscrito" : `${inscritos} alunos estão inscritos`;
+      if (inscritos > 0 && !confirm(`${quem} em ${eletiva.name}. Quem está inscrito vai precisar escolher outra eletiva. Desativar mesmo assim?`)) return;
+    }
+    toggleM.mutate({ id: eletiva.id, isActive: !eletiva.isActive });
+  };
 
   return (
     <div>
@@ -483,7 +495,7 @@ function YearPanel({ year, electives, soConsulta, onRefetch }: { year: number; e
               </TableRow>
             </TableHeader>
             <TableBody>
-              {yearElectives.map(e => <ElectiveRow key={e.id} elective={e} soConsulta={soConsulta} onEdit={() => setEditingE(e)} onViewStudents={() => setViewingE(e)} onToggle={() => toggleM.mutate({ id: e.id, isActive: !e.isActive })} isLoading={toggleM.isPending} />)}
+              {yearElectives.map(e => <ElectiveRow key={e.id} elective={e} soConsulta={soConsulta} onEdit={() => setEditingE(e)} onViewStudents={() => setViewingE(e)} onToggle={() => alternar(e)} isLoading={toggleM.isPending} />)}
             </TableBody>
           </Table>
         </div>
