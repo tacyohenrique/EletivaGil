@@ -1,5 +1,7 @@
 # Eletiva Gil
 
+**Português** · [English](README.en.md)
+
 Sistema de inscrição em eletivas escolares. O aluno entra com matrícula e data de nascimento, consulta as opções do seu ano e escolhe uma eletiva. A administração organiza turmas e vagas, define períodos de inscrição e acompanha os relatórios. O painel recebe atualizações de vagas via Socket.IO.
 
 ## Executar no computador
