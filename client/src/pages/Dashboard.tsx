@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
+import { corDaLetra } from "@/lib/cores";
 import { trpc } from "@/lib/trpc";
 import { useEnrollmentPeriod } from "@/hooks/useEnrollmentPeriod";
 import { useSessaoVencida } from "@/hooks/useSessaoVencida";
@@ -328,8 +329,8 @@ export default function Dashboard() {
         {/* Saudação + turma */}
         <div className="mb-6 flex items-center gap-3">
           <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-white font-bold text-xs"
-            style={{ backgroundColor: classroomColorHex }}
+            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 font-bold text-xs"
+            style={{ backgroundColor: classroomColorHex, color: corDaLetra(classroomColorHex) }}
           >
             {classroomName.slice(0, 2)}
           </div>

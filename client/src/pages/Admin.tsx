@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { corDaLetra } from "@/lib/cores";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -387,7 +388,7 @@ function StudentsDialog({ electiveId, electiveName, open, onClose }: { electiveI
                   <TableCell className="text-gray-600 text-sm">{i + 1}</TableCell>
                   <TableCell className="font-medium">{s.studentName}</TableCell>
                   <TableCell className="font-mono text-sm">{s.studentMatricula}</TableCell>
-                  <TableCell>{s.classroom && <span className="classroom-badge" style={{ backgroundColor: s.classroom.colorHex }}>{s.classroom.name}</span>}</TableCell>
+                  <TableCell>{s.classroom && <span className="classroom-badge" style={{ backgroundColor: s.classroom.colorHex, color: corDaLetra(s.classroom.colorHex) }}>{s.classroom.name}</span>}</TableCell>
                   <TableCell className="text-xs text-gray-600">{new Date(s.enrolledAt).toLocaleDateString("pt-BR")}</TableCell>
                 </TableRow>
               ))}
