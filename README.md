@@ -22,6 +22,7 @@ O parâmetro `allowPublicKeyRetrieval=true` aceita a chave do MySQL sem TLS. Use
 - Inscrição e cancelamento só funcionam com o período aberto. Depois disso, a mudança é feita pela administração.
 - Eletivas desativadas somem para os alunos e continuam no painel para reativação.
 - O limite de vagas não pode ficar abaixo do número de inscritos.
+- Tudo pertence a um ano letivo. O painel abre o próximo e mostra os anteriores só para consulta, com a turma que o aluno tinha na época.
 - Após oito tentativas erradas, a matrícula espera até quinze minutos para entrar.
 
 ## Verificar
@@ -55,4 +56,13 @@ Em um terminal Bash com Docker, Node.js 22 e pnpm 10.4.1, execute na raiz após 
 )
 ```
 
-A integração cria uma turma e dois alunos fictícios para disputar uma vaga. Uma inscrição deve ser confirmada e a outra recusada. Após o cancelamento, o segundo aluno consegue se inscrever.
+A integração cria uma turma e dois alunos fictícios para disputar uma vaga. Uma inscrição deve ser confirmada e a outra recusada. Após o cancelamento, o segundo aluno consegue se inscrever. Os testes também viram o ano letivo e aplicam a migração sobre inscrições antigas.
+
+## Virar o ano letivo
+
+1. Espere as inscrições terminarem ou desative o período. O painel não abre o ano novo com inscrições abertas.
+2. No painel, clique em "Abrir" ao lado do ano letivo e confirme.
+3. Coloque os alunos nas turmas novas. Crie turmas para o ano novo em vez de mudar o ano ou o nome das antigas, porque os relatórios anteriores usam as antigas.
+4. Cadastre as eletivas e os períodos.
+
+Nada do ano anterior é apagado, e não há como desfazer a abertura pelo painel.
