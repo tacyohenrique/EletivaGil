@@ -18,6 +18,7 @@ import * as XLSX from "xlsx";
 import HistoryTab from "@/pages/admin/HistoryTab";
 import SchoolYearBar from "@/pages/admin/SchoolYearBar";
 import StudentsTab from "@/pages/admin/StudentsTab";
+import { useSessaoVencida } from "@/hooks/useSessaoVencida";
 import { escaparHtml, nomeDeAba } from "@/lib/relatorio";
 
 /* ─── PE Brand ─────────────────────────────────────────────────────────────── */
@@ -512,7 +513,7 @@ export default function Admin() {
   const [, navigate] = useLocation();
   const [creating, setCreating] = useState(false);
   const utils = trpc.useUtils();
-  const { data: isAuth, isLoading: checking } = trpc.admin.access.useQuery(undefined, { retry: false });
+  const { data: isAuth, isLoading: checking, isError, refetch: conferirDeNovo } = trpc.admin.access.useQuery(undefined, { retry: false });
   const logoutM = trpc.studentAuth.logout.useMutation({
     onSuccess: async () => {
       await utils.invalidate();
@@ -520,6 +521,7 @@ export default function Admin() {
     },
     onError: e => toast.error(e.message),
   });
+  useSessaoVencida(!!isAuth, logoutM.isPending || logoutM.isSuccess);
 
   const { data: anos = [] } = trpc.admin.schoolYears.useQuery(undefined, { enabled: !!isAuth });
   const [anoEscolhido, setAnoEscolhido] = useState<number>();
@@ -569,13 +571,23 @@ export default function Admin() {
                 <p role="status" className="flex items-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin" />Conferindo seu acesso...
                 </p>
+              ) : isError ? (
+                <>
+                  <p role="alert">Não conseguimos falar com o servidor. Confira a internet e tente de novo.</p>
+                  <button
+                    className="w-full py-3.5 rounded-xl font-bold text-white transition-opacity hover:opacity-90"
+                    style={{ background: PE.blue }}
+                    onClick={() => conferirDeNovo()}>
+                    Tentar de novo
+                  </button>
+                </>
               ) : (
                 <>
                   <p>Entre com a matrícula de um administrador para abrir o painel.</p>
                   <button
                     className="w-full py-3.5 rounded-xl font-bold text-white transition-opacity hover:opacity-90"
                     style={{ background: PE.blue }}
-                    onClick={() => navigate("/login")}>
+                    onClick={() => navigate("/login?voltar=/admin")}>
                     Ir para a entrada
                   </button>
                 </>

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useEnrollmentPeriod } from "@/hooks/useEnrollmentPeriod";
+import { useSessaoVencida } from "@/hooks/useSessaoVencida";
 import { useStudentAuth } from "@/hooks/useStudentAuth";
 import { useVacancies } from "@/hooks/useVacancies";
 import { Button } from "@/components/ui/button";
@@ -226,9 +227,11 @@ export default function Dashboard() {
   });
   const { vacancies, connected } = useVacancies();
 
+  const saindo = logoutMutation.isPending || logoutMutation.isSuccess;
+  useSessaoVencida(!!student, saindo);
   useEffect(() => {
-    if (!authLoading && !semResposta && !student) navigate("/login");
-  }, [authLoading, semResposta, student, navigate]);
+    if (!authLoading && !semResposta && !student && !saindo) navigate("/login");
+  }, [authLoading, semResposta, student, saindo, navigate]);
 
   const year = student?.classroom?.year ?? 1;
   const classroomName = student?.classroom?.name ?? "";

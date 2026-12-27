@@ -10,9 +10,9 @@ describe("admin", () => {
       res: {} as TrpcContext["res"],
     });
 
-    await expect(caller.admin.fullReport()).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(caller.admin.listStudents()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.admin.fullReport()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(caller.admin.listStudents()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     await expect(caller.admin.updateElective({ id: 1, name: "Exemplo" }))
-      .rejects.toMatchObject({ code: "FORBIDDEN" });
+      .rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });

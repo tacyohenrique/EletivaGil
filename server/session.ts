@@ -23,28 +23,32 @@ export async function getSessionStudent(req: TrpcContext["req"]) {
   return (await getStudentById(session.studentId)) ?? null;
 }
 
+const SESSAO_VENCIDA = "Entre novamente para continuar";
+
 /** Identifica quem administra: conta Manus ou aluno marcado como administrador. */
 async function getAdmin(ctx: TrpcContext) {
   if (ctx.user?.role === "admin") return { userId: ctx.user.id };
   const student = await getSessionStudent(ctx.req);
-  return student?.isAdmin ? { studentId: student.id } : null;
+  if (student?.isAdmin) return { studentId: student.id };
+  return student || ctx.user ? ("sem_permissao" as const) : ("sem_sessao" as const);
 }
 
 export async function isAdmin(ctx: TrpcContext): Promise<boolean> {
-  return (await getAdmin(ctx)) !== null;
+  return typeof (await getAdmin(ctx)) === "object";
 }
 
 export const studentProcedure = publicProcedure.use(async ({ ctx, next }) => {
   const student = await getSessionStudent(ctx.req);
   if (!student) {
-    throw new TRPCError({ code: "UNAUTHORIZED", message: "Entre novamente para continuar" });
+    throw new TRPCError({ code: "UNAUTHORIZED", message: SESSAO_VENCIDA });
   }
   return next({ ctx: { ...ctx, student } });
 });
 
 export const adminProcedure = publicProcedure.use(async ({ ctx, next }) => {
   const admin = await getAdmin(ctx);
-  if (!admin) {
+  if (admin === "sem_sessao") throw new TRPCError({ code: "UNAUTHORIZED", message: SESSAO_VENCIDA });
+  if (admin === "sem_permissao") {
     throw new TRPCError({ code: "FORBIDDEN", message: "Acesso restrito a administradores" });
   }
   return next({ ctx: { ...ctx, admin } });

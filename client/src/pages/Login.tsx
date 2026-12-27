@@ -1,5 +1,7 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useLocation } from "wouter";
+import { useStudentAuth } from "@/hooks/useStudentAuth";
+import { lerEntrada, paginaInicial } from "@/lib/sessao";
 import { trpc } from "@/lib/trpc";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,11 +71,12 @@ export default function Login() {
   const mesRef = useRef<HTMLInputElement>(null);
   const anoRef = useRef<HTMLInputElement>(null);
 
+  const [{ sessaoVenceu, voltar }] = useState(() => lerEntrada(window.location.search));
   const utils = trpc.useUtils();
   const loginMutation = trpc.studentAuth.login.useMutation({
     onSuccess: async ({ isAdmin }) => {
       await utils.invalidate();
-      navigate(isAdmin ? "/admin" : "/dashboard");
+      navigate(paginaInicial(isAdmin, voltar), { replace: true });
     },
     onError: (err) => setError(err.message),
   });
@@ -226,6 +229,12 @@ export default function Login() {
 
             {/* Campos */}
             <form onSubmit={handleSubmit} className="px-7 py-6 space-y-5">
+              {sessaoVenceu && !error && (
+                <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  Sua sessão terminou por segurança. Entre de novo para continuar.
+                </p>
+              )}
+
               {/* Matrícula */}
               <div className="space-y-1.5">
                 <Label htmlFor="matricula" className="text-sm font-semibold text-gray-700">Matrícula</Label>

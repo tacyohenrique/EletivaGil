@@ -1,24 +1,24 @@
 import { trpc } from "@/lib/trpc";
-import { UNAUTHED_ERR_MSG } from '@shared/const';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
-import { getLoginUrl } from "./const";
+import { sairPorSessaoVencida } from "./lib/sessao";
 import "./index.css";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Repetir só ajuda quando a falha é do servidor ou da internet
+      retry: (tentativas, erro) =>
+        tentativas < 3 && !(erro instanceof TRPCClientError && erro.data?.httpStatus < 500),
+    },
+  },
+});
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {
-  if (!(error instanceof TRPCClientError)) return;
-  if (typeof window === "undefined") return;
-
-  const isUnauthorized = error.message === UNAUTHED_ERR_MSG;
-
-  if (!isUnauthorized) return;
-
-  window.location.href = getLoginUrl();
+  if (error instanceof TRPCClientError && error.data?.code === "UNAUTHORIZED") sairPorSessaoVencida();
 };
 
 queryClient.getQueryCache().subscribe(event => {
