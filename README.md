@@ -56,3 +56,5 @@ Em um terminal Bash com Docker, Node.js 22 e pnpm 10.4.1, execute na raiz após 
 ```
 
 A integração cria uma turma e dois alunos fictícios para disputar uma vaga. Uma inscrição deve ser confirmada e a outra recusada. Após o cancelamento, o segundo aluno consegue se inscrever.
+
+[Trello público](https://trello.com/b/1nQOP7H4)
