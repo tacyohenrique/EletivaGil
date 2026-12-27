@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     environment: "node",
+    // Os testes de integração dividem o mesmo banco e um deles abre outro ano letivo
+    fileParallelism: mode !== "integration",
     include: mode === "integration" ? ["integration/*.test.ts"] : ["server/**/*.test.ts", "server/**/*.spec.ts"],
   },
 }));

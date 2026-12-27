@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { classrooms, electives, enrollmentPeriods, students } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
-import { createStudentSession, getDb, getEnrollmentsByStudent } from "../server/db";
+import { anoAtual, createStudentSession, getDb, getEnrollmentsByStudent } from "../server/db";
 import { appRouter } from "../server/routers";
 
 vi.mock("../server/vacancies", () => ({ broadcast: vi.fn() }));
@@ -49,7 +49,7 @@ beforeAll(async () => {
   [{ id: turma }] = await db.insert(classrooms).values({
     number: 7, year: 2, track: "DS", section: "A", name: "Teste", color: "Azul", colorHex: "#0000ff",
   }).$returningId();
-  const base = { teacherName: "Docente", year: 2, maxStudents: 5 };
+  const base = { schoolYear: anoAtual, teacherName: "Docente", year: 2, maxStudents: 5 };
   const ids = await db.insert(electives).values([
     { ...base, name: "Robótica", track: "DS" as const },
     { ...base, name: "Fotografia", track: "DS" as const, maxStudents: 1 },
@@ -58,7 +58,7 @@ beforeAll(async () => {
   [eletivaDS, eletivaCheia, eletivaADM] = ids.map(({ id }) => id);
   await db.delete(enrollmentPeriods);
   [{ id: periodo }] = await db.insert(enrollmentPeriods).values({
-    year: 2, startDate: new Date(Date.now() - hora), endDate: new Date(Date.now() + hora),
+    schoolYear: anoAtual, year: 2, startDate: new Date(Date.now() - hora), endDate: new Date(Date.now() + hora),
   }).$returningId();
 });
 

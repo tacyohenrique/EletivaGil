@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { classrooms, electives, students } from "../drizzle/schema";
 import {
-  countEnrollmentsByElective, enrollStudent, getDb, getEnrollmentsByStudent, unenrollStudent,
+  anoAtual, countEnrollmentsByElective, enrollStudent, getDb, getEnrollmentsByStudent, unenrollStudent,
 } from "../server/db";
 
 if (!process.env.DATABASE_URL?.match(/^mysql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
@@ -15,7 +15,7 @@ it("confirma uma única inscrição e libera a vaga após cancelamento", async (
     number: 1, year: 1, track: "DS", section: "A", name: "Teste", color: "Azul", colorHex: "#0000ff",
   }).$returningId();
   const [{ id }] = await db.insert(electives).values({
-    name: "Teste", teacherName: "Docente", year: 1, track: "DS", maxStudents: 1,
+    schoolYear: anoAtual, name: "Teste", teacherName: "Docente", year: 1, track: "DS", maxStudents: 1,
   }).$returningId();
   const participants = await db.insert(students).values(["A", "B"].map(name => ({
     name, classroomId, matricula: name + classroomId, birthDate: new Date("2008-01-01"),
