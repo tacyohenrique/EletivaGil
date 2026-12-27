@@ -100,12 +100,19 @@ async function startServer() {
   }
 
   const preferredPort = parseInt(process.env.PORT || "3000");
-  const port = await findAvailablePort(preferredPort);
+  // Fora do desenvolvimento, o Nginx e a checagem de saúde esperam a porta configurada
+  const port = process.env.NODE_ENV === "development" ? await findAvailablePort(preferredPort) : preferredPort;
 
   if (port !== preferredPort) {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
 
+  server.once("error", (erro: NodeJS.ErrnoException) => {
+    console.error(erro.code === "EADDRINUSE"
+      ? `A porta ${port} já está em uso. Feche o outro programa ou mude PORT.`
+      : erro);
+    process.exit(1);
+  });
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
@@ -119,4 +126,7 @@ async function startServer() {
   process.once("SIGINT", encerrar);
 }
 
-startServer().catch(console.error);
+startServer().catch(erro => {
+  console.error(erro);
+  process.exit(1);
+});
