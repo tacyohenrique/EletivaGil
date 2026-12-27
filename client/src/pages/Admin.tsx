@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { useLocation } from "wouter";
 import * as XLSX from "xlsx";
 import HistoryTab from "@/pages/admin/HistoryTab";
+import SchoolYearBar from "@/pages/admin/SchoolYearBar";
 import StudentsTab from "@/pages/admin/StudentsTab";
 import { escaparHtml, nomeDeAba } from "@/lib/relatorio";
 
@@ -57,6 +58,8 @@ interface ElectiveWithCount {
   id: number; name: string; teacherName: string; description?: string | null;
   year: number; track: "ADM" | "DS"; maxStudents: number; enrolledCount: number; isFull: boolean; isActive: boolean;
 }
+/** Preenchido ao consultar um ano letivo encerrado. Vazio, vale o atual. */
+type AnoPassado = number | undefined;
 interface EnrollmentPeriod {
   id: number; year: number; startDate: string | Date; endDate: string | Date; isActive: boolean;
 }
@@ -75,7 +78,7 @@ function fmtDate(d: string | Date) {
 }
 
 /* ─── Period Card ────────────────────────────────────────────────────────────── */
-function PeriodCard({ period, onToggle, onEdit }: { period: EnrollmentPeriod; onToggle: () => void; onEdit: () => void }) {
+function PeriodCard({ period, soConsulta, onToggle, onEdit }: { period: EnrollmentPeriod; soConsulta: boolean; onToggle: () => void; onEdit: () => void }) {
   const st = getPeriodStatus(period);
   const yearLabel = `${period.year}° Ano`;
   return (
@@ -99,14 +102,16 @@ function PeriodCard({ period, onToggle, onEdit }: { period: EnrollmentPeriod; on
             </div>
           </div>
         </div>
-        <div className="flex flex-col gap-2 flex-shrink-0">
-          <Button size="sm" variant="outline" className="h-8 text-xs rounded-lg" onClick={onEdit}>
-            <Edit2 className="w-3 h-3 mr-1" />Editar
-          </Button>
-          <Button size="sm" variant={period.isActive ? "destructive" : "outline"} className="h-8 text-xs rounded-lg" onClick={onToggle}>
-            {period.isActive ? <><ToggleLeft className="w-3 h-3 mr-1" />Desativar</> : <><ToggleRight className="w-3 h-3 mr-1" />Ativar</>}
-          </Button>
-        </div>
+        {!soConsulta && (
+          <div className="flex flex-col gap-2 flex-shrink-0">
+            <Button size="sm" variant="outline" className="h-8 text-xs rounded-lg" onClick={onEdit}>
+              <Edit2 className="w-3 h-3 mr-1" />Editar
+            </Button>
+            <Button size="sm" variant={period.isActive ? "destructive" : "outline"} className="h-8 text-xs rounded-lg" onClick={onToggle}>
+              {period.isActive ? <><ToggleLeft className="w-3 h-3 mr-1" />Desativar</> : <><ToggleRight className="w-3 h-3 mr-1" />Ativar</>}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -186,8 +191,9 @@ function PeriodFormDialog({ open, onClose, onSaved, existing }: { open: boolean;
 }
 
 /* ─── Periods Tab ────────────────────────────────────────────────────────────── */
-function PeriodsTab() {
-  const { data: periods = [], isLoading, refetch } = trpc.admin.getPeriods.useQuery();
+function PeriodsTab({ anoPassado }: { anoPassado: AnoPassado }) {
+  const soConsulta = anoPassado !== undefined;
+  const { data: periods = [], isLoading, refetch } = trpc.admin.getPeriods.useQuery({ schoolYear: anoPassado });
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<EnrollmentPeriod | null>(null);
   const toggleM = trpc.admin.updatePeriod.useMutation({ onSuccess: () => { toast.success("Atualizado!"); refetch(); }, onError: e => toast.error(e.message) });
@@ -204,19 +210,25 @@ function PeriodsTab() {
           <h3 className="font-bold text-lg text-gray-900">Períodos de Inscrição</h3>
           <p className="text-sm text-gray-600 mt-0.5">Gerencie quando cada ano pode se inscrever</p>
         </div>
-        <Button className="rounded-xl border-0 text-white font-semibold" style={{ background: PE.blue }} onClick={() => setShowForm(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />Novo Período
-        </Button>
+        {!soConsulta && (
+          <Button className="rounded-xl border-0 text-white font-semibold" style={{ background: PE.blue }} onClick={() => setShowForm(true)}>
+            <Plus className="w-4 h-4 mr-1.5" />Novo Período
+          </Button>
+        )}
       </div>
 
       {periods.length === 0 ? (
         <div className="text-center py-14 border-2 border-dashed border-gray-200 rounded-2xl">
           <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-300" />
           <p className="font-bold text-gray-700">Nenhum período cadastrado</p>
-          <p className="text-sm text-gray-600 mt-1 mb-5">Sem período ativo os alunos não conseguem se inscrever</p>
-          <Button className="rounded-xl border-0 text-white" style={{ background: PE.blue }} onClick={() => setShowForm(true)}>
-            <Plus className="w-4 h-4 mr-2" />Criar primeiro período
-          </Button>
+          {!soConsulta && (
+            <>
+              <p className="text-sm text-gray-600 mt-1 mb-5">Sem período ativo os alunos não conseguem se inscrever</p>
+              <Button className="rounded-xl border-0 text-white" style={{ background: PE.blue }} onClick={() => setShowForm(true)}>
+                <Plus className="w-4 h-4 mr-2" />Criar primeiro período
+              </Button>
+            </>
+          )}
         </div>
       ) : (
         [1,2,3].map(year => (
@@ -224,7 +236,7 @@ function PeriodsTab() {
             <h4 className="text-xs font-bold uppercase tracking-widest mb-3" style={{ color: PE.blue }}>{year}° Ano</h4>
             {byYear[year].length === 0
               ? <div className="border-2 border-dashed border-gray-100 rounded-xl p-4 text-center text-xs text-gray-600">Sem períodos para o {year}° ano</div>
-              : <div className="space-y-3">{byYear[year].map(p => <PeriodCard key={p.id} period={p} onToggle={() => toggleM.mutate({ id: p.id, isActive: !p.isActive })} onEdit={() => setEditing(p)} />)}</div>
+              : <div className="space-y-3">{byYear[year].map(p => <PeriodCard key={p.id} period={p} soConsulta={soConsulta} onToggle={() => toggleM.mutate({ id: p.id, isActive: !p.isActive })} onEdit={() => setEditing(p)} />)}</div>
             }
           </div>
         ))
@@ -387,7 +399,7 @@ function StudentsDialog({ electiveId, electiveName, open, onClose }: { electiveI
 }
 
 /* ─── Elective Row ───────────────────────────────────────────────────────────── */
-function ElectiveRow({ elective, onEdit, onViewStudents, onToggle, isLoading }: { elective: ElectiveWithCount; onEdit: () => void; onViewStudents: () => void; onToggle: () => void; isLoading: boolean }) {
+function ElectiveRow({ elective, soConsulta, onEdit, onViewStudents, onToggle, isLoading }: { elective: ElectiveWithCount; soConsulta: boolean; onEdit: () => void; onViewStudents: () => void; onToggle: () => void; isLoading: boolean }) {
   const pct = Math.min((elective.enrolledCount / elective.maxStudents) * 100, 100);
   const barColor = pct >= 100 ? PE.red : pct >= 80 ? PE.yellow : PE.blue;
   return (
@@ -417,12 +429,16 @@ function ElectiveRow({ elective, onEdit, onViewStudents, onToggle, isLoading }: 
           <Button variant="ghost" size="sm" onClick={onViewStudents} className="h-8 px-2.5 rounded-lg text-xs hover:bg-blue-50" style={{ color: PE.blue }}>
             <Users className="w-3.5 h-3.5 mr-1" />Ver alunos
           </Button>
-          <Button variant="ghost" size="sm" onClick={onEdit} className="h-8 px-2.5 rounded-lg text-xs hover:bg-gray-100">
-            <Edit2 className="w-3.5 h-3.5 mr-1" />Editar
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onToggle} disabled={isLoading} className="h-8 px-2.5 rounded-lg text-xs hover:bg-gray-100">
-            {elective.isActive ? <><ToggleLeft className="w-3.5 h-3.5 mr-1" />Desativar</> : <><ToggleRight className="w-3.5 h-3.5 mr-1" />Ativar</>}
-          </Button>
+          {!soConsulta && (
+            <>
+              <Button variant="ghost" size="sm" onClick={onEdit} className="h-8 px-2.5 rounded-lg text-xs hover:bg-gray-100">
+                <Edit2 className="w-3.5 h-3.5 mr-1" />Editar
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onToggle} disabled={isLoading} className="h-8 px-2.5 rounded-lg text-xs hover:bg-gray-100">
+                {elective.isActive ? <><ToggleLeft className="w-3.5 h-3.5 mr-1" />Desativar</> : <><ToggleRight className="w-3.5 h-3.5 mr-1" />Ativar</>}
+              </Button>
+            </>
+          )}
         </div>
       </TableCell>
     </TableRow>
@@ -430,7 +446,7 @@ function ElectiveRow({ elective, onEdit, onViewStudents, onToggle, isLoading }: 
 }
 
 /* ─── Year Panel ─────────────────────────────────────────────────────────────── */
-function YearPanel({ year, electives, onRefetch }: { year: number; electives: ElectiveWithCount[]; onRefetch: () => void }) {
+function YearPanel({ year, electives, soConsulta, onRefetch }: { year: number; electives: ElectiveWithCount[]; soConsulta: boolean; onRefetch: () => void }) {
   const [editingE, setEditingE] = useState<ElectiveWithCount | null>(null);
   const [viewingE, setViewingE] = useState<ElectiveWithCount | null>(null);
   const yearElectives = electives.filter(e => e.year === year);
@@ -467,7 +483,7 @@ function YearPanel({ year, electives, onRefetch }: { year: number; electives: El
               </TableRow>
             </TableHeader>
             <TableBody>
-              {yearElectives.map(e => <ElectiveRow key={e.id} elective={e} onEdit={() => setEditingE(e)} onViewStudents={() => setViewingE(e)} onToggle={() => toggleM.mutate({ id: e.id, isActive: !e.isActive })} isLoading={toggleM.isPending} />)}
+              {yearElectives.map(e => <ElectiveRow key={e.id} elective={e} soConsulta={soConsulta} onEdit={() => setEditingE(e)} onViewStudents={() => setViewingE(e)} onToggle={() => toggleM.mutate({ id: e.id, isActive: !e.isActive })} isLoading={toggleM.isPending} />)}
             </TableBody>
           </Table>
         </div>
@@ -493,8 +509,15 @@ export default function Admin() {
     onError: e => toast.error(e.message),
   });
 
-  const { data: electives = [], isLoading, refetch } = trpc.admin.listElectives.useQuery(undefined, { enabled: !!isAuth });
-  const { data: report = [] } = trpc.admin.fullReport.useQuery(undefined, { enabled: !!isAuth });
+  const { data: anos = [] } = trpc.admin.schoolYears.useQuery(undefined, { enabled: !!isAuth });
+  const [anoEscolhido, setAnoEscolhido] = useState<number>();
+  const ano = anoEscolhido ?? anos[0];
+  const soConsulta = ano !== anos[0];
+  const anoPassado: AnoPassado = soConsulta ? ano : undefined;
+  const filtro = soConsulta ? { schoolYear: ano } : undefined;
+
+  const { data: electives = [], isLoading, refetch } = trpc.admin.listElectives.useQuery(filtro, { enabled: !!isAuth });
+  const { data: report = [] } = trpc.admin.fullReport.useQuery(filtro, { enabled: !!isAuth });
 
   /* ── Login Gate ── */
   if (!isAuth) {
@@ -583,7 +606,7 @@ export default function Admin() {
         Ano: `${r.classroomYear}° Ano`, Curso: r.classroomTrack??"", "Data": new Date(r.enrolledAt).toLocaleDateString("pt-BR"),
       }))), nomeDeAba(d[0].electiveName, abas));
     }
-    XLSX.writeFile(wb, `eletivas_${new Date().toISOString().split("T")[0]}.xlsx`);
+    XLSX.writeFile(wb, `eletivas_${ano}_${new Date().toISOString().split("T")[0]}.xlsx`);
     toast.success("Planilha exportada!");
   };
 
@@ -603,7 +626,7 @@ export default function Admin() {
       tr:nth-child(even) td{background:#f9fafb}
     </style></head><body>
     <div class="stripe"></div>
-    <div class="gov"><h1>ELETIVA GIL — Relatório de Inscrições</h1><p>ETE GIL RODRIGUES— Governo do Estado de Pernambuco — Secretaria de Educação</p></div>
+    <div class="gov"><h1>ELETIVA GIL — Relatório de Inscrições ${ano}</h1><p>ETE GIL RODRIGUES— Governo do Estado de Pernambuco — Secretaria de Educação</p></div>
     <p style="color:#666;font-size:10px;margin-bottom:20px">Gerado em: ${new Date().toLocaleString("pt-BR")} | Total: ${report.length} inscrições</p>`;
     for (const year of [1,2,3]) {
       const yd = report.filter(r => r.electiveYear === year);
@@ -662,6 +685,8 @@ export default function Admin() {
 
       <main className="flex-1 container mx-auto px-4 py-6 space-y-5">
 
+        {anos.length > 0 && <SchoolYearBar anos={anos} ano={ano} onEscolher={setAnoEscolhido} />}
+
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
@@ -697,13 +722,15 @@ export default function Admin() {
           <div className="flex items-center justify-center py-16"><Loader2 className="w-8 h-8 animate-spin" style={{ color: PE.blue }} /></div>
         ) : (
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            <Tabs defaultValue="periodos">
+            <Tabs key={anoPassado ?? "atual"} defaultValue="periodos">
               <div className="px-6 pt-5 pb-0 border-b border-gray-100">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="font-black text-gray-900 text-base">Gerenciamento</h2>
-                  <Button size="sm" className="rounded-xl border-0 text-white" style={{ background: PE.blue }} onClick={() => setCreating(true)}>
-                    <Plus className="w-4 h-4 mr-1.5" />Nova eletiva
-                  </Button>
+                  {!soConsulta && (
+                    <Button size="sm" className="rounded-xl border-0 text-white" style={{ background: PE.blue }} onClick={() => setCreating(true)}>
+                      <Plus className="w-4 h-4 mr-1.5" />Nova eletiva
+                    </Button>
+                  )}
                 </div>
                 <TabsList className="bg-gray-100/80 mb-0 h-auto gap-1 p-1 rounded-xl flex-wrap">
                   <TabsTrigger value="periodos" className="rounded-lg text-sm gap-1.5 data-[state=active]:shadow-sm">
@@ -712,20 +739,22 @@ export default function Admin() {
                   {["1","2","3"].map(y => (
                     <TabsTrigger key={y} value={y} className="rounded-lg text-sm data-[state=active]:shadow-sm">{y}° Ano</TabsTrigger>
                   ))}
-                  <TabsTrigger value="alunos" className="rounded-lg text-sm gap-1.5 data-[state=active]:shadow-sm">
-                    <Users className="w-3.5 h-3.5" />Alunos
-                  </TabsTrigger>
+                  {!soConsulta && (
+                    <TabsTrigger value="alunos" className="rounded-lg text-sm gap-1.5 data-[state=active]:shadow-sm">
+                      <Users className="w-3.5 h-3.5" />Alunos
+                    </TabsTrigger>
+                  )}
                   <TabsTrigger value="all" className="rounded-lg text-sm data-[state=active]:shadow-sm">Todas</TabsTrigger>
                   <TabsTrigger value="historico" className="rounded-lg text-sm data-[state=active]:shadow-sm">Histórico</TabsTrigger>
                 </TabsList>
               </div>
               <div className="p-6">
-                <TabsContent value="periodos"><PeriodsTab /></TabsContent>
+                <TabsContent value="periodos"><PeriodsTab anoPassado={anoPassado} /></TabsContent>
                 <TabsContent value="alunos"><StudentsTab /></TabsContent>
                 <TabsContent value="historico"><HistoryTab /></TabsContent>
                 {[1,2,3].map(y => (
                   <TabsContent key={y} value={String(y)}>
-                    <YearPanel year={y} electives={electives} onRefetch={refetch} />
+                    <YearPanel year={y} electives={electives} soConsulta={soConsulta} onRefetch={refetch} />
                   </TabsContent>
                 ))}
                 <TabsContent value="all">
@@ -733,7 +762,7 @@ export default function Admin() {
                     {[1,2,3].map(y => (
                       <div key={y}>
                         <h3 className="text-xs font-black uppercase tracking-widest mb-3" style={{ color: PE.blue }}>{y}° Ano</h3>
-                        <YearPanel year={y} electives={electives} onRefetch={refetch} />
+                        <YearPanel year={y} electives={electives} soConsulta={soConsulta} onRefetch={refetch} />
                       </div>
                     ))}
                   </div>
