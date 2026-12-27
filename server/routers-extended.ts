@@ -49,7 +49,11 @@ export const adminExtendedRouter = router({
     .mutation(async ({ input, ctx }) => {
       const eletiva = await getElectiveById(input.electiveId);
       if (!eletiva) throw new TRPCError({ code: "NOT_FOUND", message: "Eletiva não encontrada" });
-      if ((await deleteElective(input.electiveId)) === "has_students") {
+      const resultado = await deleteElective(input.electiveId);
+      if (resultado === "missing") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Esta eletiva é de um ano letivo encerrado" });
+      }
+      if (resultado === "has_students") {
         throw new TRPCError({ code: "CONFLICT", message: "Troque os alunos de eletiva antes de excluir, ou desative-a" });
       }
       await broadcast();

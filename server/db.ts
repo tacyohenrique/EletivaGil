@@ -1,17 +1,17 @@
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertUser,
   classrooms,
   electives,
   enrollments,
+  schoolYears,
   studentSessions,
   students,
   users,
   type Classroom,
   type Elective,
   type Enrollment,
-  type InsertElective,
   type Student,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -28,6 +28,18 @@ export async function getDb() {
     }
   }
   return _db;
+}
+
+// ─── School Years (Anos letivos) ─────────────────────────────────────────────
+/** O maior ano aberto é o atual. Entra direto nas consultas, sem uma ida extra ao banco. */
+export const anoAtual = sql<number>`(select max(${schoolYears.year}) from ${schoolYears})`;
+
+/** Do mais novo para o mais antigo: o primeiro é o ano atual. */
+export async function getSchoolYears(): Promise<number[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const anos = await db.select({ year: schoolYears.year }).from(schoolYears).orderBy(desc(schoolYears.year));
+  return anos.map(({ year }) => year);
 }
 
 // ─── Users (Manus OAuth) ─────────────────────────────────────────────────────
@@ -88,7 +100,7 @@ export async function getStudentById(id: number): Promise<Student | undefined> {
   return result[0] ?? undefined;
 }
 
-/** Lista os alunos com a turma e a eletiva escolhida, sem a data de nascimento. */
+/** Lista os alunos com a turma e a eletiva escolhida neste ano letivo, sem a data de nascimento. */
 export async function getStudentsWithEnrollment() {
   const db = await getDb();
   if (!db) return [];
@@ -106,7 +118,7 @@ export async function getStudentsWithEnrollment() {
     })
     .from(students)
     .innerJoin(classrooms, eq(students.classroomId, classrooms.id))
-    .leftJoin(enrollments, eq(enrollments.studentId, students.id))
+    .leftJoin(enrollments, and(eq(enrollments.studentId, students.id), eq(enrollments.schoolYear, anoAtual)))
     .leftJoin(electives, eq(enrollments.electiveId, electives.id))
     .orderBy(classrooms.year, classrooms.track, classrooms.section, students.name);
 }
@@ -129,14 +141,15 @@ export async function getClassroomById(id: number): Promise<Classroom | undefine
 export async function getAllElectives(): Promise<Elective[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(electives).where(eq(electives.isActive, true));
+  return db.select().from(electives)
+    .where(and(eq(electives.isActive, true), eq(electives.schoolYear, anoAtual)));
 }
 
 /** Inclui as eletivas desativadas, para a administração poder reativá-las. */
-export async function getElectivesForAdmin(): Promise<Elective[]> {
+export async function getElectivesForAdmin(schoolYear?: number): Promise<Elective[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(electives);
+  return db.select().from(electives).where(eq(electives.schoolYear, schoolYear ?? anoAtual));
 }
 
 export async function getElectivesByYear(year: number, track?: Elective["track"]): Promise<Elective[]> {
@@ -146,6 +159,7 @@ export async function getElectivesByYear(year: number, track?: Elective["track"]
     .select()
     .from(electives)
     .where(and(
+      eq(electives.schoolYear, anoAtual),
       eq(electives.year, year),
       eq(electives.isActive, true),
       track ? eq(electives.track, track) : undefined
@@ -166,7 +180,8 @@ export async function updateElective(
   const db = await getDb();
   if (!db) throw new Error("Banco indisponível");
   return db.transaction(async tx => {
-    const [atual] = await tx.select().from(electives).where(eq(electives.id, id)).for("update");
+    const [atual] = await tx.select().from(electives)
+      .where(and(eq(electives.id, id), eq(electives.schoolYear, anoAtual))).for("update");
     if (!atual) return { status: "ausente" } as const;
     if (data.maxStudents !== undefined) {
       const [row] = await tx.select({ total: sql<number>`count(*)` }).from(enrollments)
@@ -180,17 +195,13 @@ export async function updateElective(
   });
 }
 
-export async function createElective(data: InsertElective): Promise<void> {
-  const db = await getDb();
-  if (!db) return;
-  await db.insert(electives).values(data);
-}
-
 // ─── Enrollments ─────────────────────────────────────────────────────────────
+/** Inscrição do aluno neste ano letivo. */
 export async function getEnrollmentsByStudent(studentId: number): Promise<Enrollment[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(enrollments).where(eq(enrollments.studentId, studentId));
+  return db.select().from(enrollments)
+    .where(and(eq(enrollments.studentId, studentId), eq(enrollments.schoolYear, anoAtual)));
 }
 
 export async function getEnrollmentsByElective(electiveId: number): Promise<Enrollment[]> {
@@ -226,6 +237,10 @@ export async function getAllEnrollmentCounts(): Promise<Record<number, number>> 
   return counts;
 }
 
+/** Guarda a turma do dia da inscrição: trocar de turma depois não muda os anos anteriores. */
+export const turmaDoAluno = (studentId: number) =>
+  sql<number>`(select ${students.classroomId} from ${students} where ${students.id} = ${studentId})`;
+
 export async function enrollStudent(studentId: number, electiveId: number) {
   const db = await getDb();
   if (!db) throw new Error("Banco indisponível");
@@ -233,15 +248,17 @@ export async function enrollStudent(studentId: number, electiveId: number) {
   return db.transaction(async tx => {
     // A primeira leitura comum deve acontecer só depois de obter o bloqueio.
     const [elective] = await tx.select().from(electives)
-      .where(eq(electives.id, electiveId)).for("update");
+      .where(and(eq(electives.id, electiveId), eq(electives.schoolYear, anoAtual))).for("update");
     if (!elective?.isActive) return "unavailable" as const;
 
     const [row] = await tx.select({ total: sql<number>`count(*)` })
       .from(enrollments).where(eq(enrollments.electiveId, electiveId));
     if (Number(row.total) >= elective.maxStudents) return "full" as const;
 
-    // O índice único do aluno decide quando dois cliques chegam juntos
-    const [resultado] = await tx.insert(enrollments).ignore().values({ studentId, electiveId });
+    // O índice único do aluno no ano decide quando dois cliques chegam juntos
+    const [resultado] = await tx.insert(enrollments).ignore().values({
+      studentId, electiveId, schoolYear: elective.schoolYear, classroomId: turmaDoAluno(studentId),
+    });
     return resultado.affectedRows === 1 ? ("enrolled" as const) : ("already_enrolled" as const);
   });
 }
@@ -251,7 +268,11 @@ export async function unenrollStudent(studentId: number, electiveId: number): Pr
   if (!db) return;
   await db
     .delete(enrollments)
-    .where(and(eq(enrollments.studentId, studentId), eq(enrollments.electiveId, electiveId)));
+    .where(and(
+      eq(enrollments.studentId, studentId),
+      eq(enrollments.electiveId, electiveId),
+      eq(enrollments.schoolYear, anoAtual)
+    ));
 }
 
 export async function isStudentEnrolled(studentId: number, electiveId: number): Promise<boolean> {
@@ -260,10 +281,18 @@ export async function isStudentEnrolled(studentId: number, electiveId: number): 
   const result = await db
     .select()
     .from(enrollments)
-    .where(and(eq(enrollments.studentId, studentId), eq(enrollments.electiveId, electiveId)))
+    .where(and(
+      eq(enrollments.studentId, studentId),
+      eq(enrollments.electiveId, electiveId),
+      eq(enrollments.schoolYear, anoAtual)
+    ))
     .limit(1);
   return result.length > 0;
 }
+
+/** Neste ano vale a turma de hoje; nos anteriores, a turma guardada na inscrição. */
+const turmaNoAno = sql<number>`case when ${enrollments.schoolYear} = ${anoAtual}
+  then ${students.classroomId} else ${enrollments.classroomId} end`;
 
 export async function getEnrollmentsWithStudentsByElective(electiveId: number) {
   const db = await getDb();
@@ -275,7 +304,7 @@ export async function getEnrollmentsWithStudentsByElective(electiveId: number) {
       studentId: students.id,
       studentName: students.name,
       studentMatricula: students.matricula,
-      classroomId: students.classroomId,
+      classroomId: turmaNoAno,
     })
     .from(enrollments)
     .innerJoin(students, eq(enrollments.studentId, students.id))
@@ -283,7 +312,7 @@ export async function getEnrollmentsWithStudentsByElective(electiveId: number) {
   return result;
 }
 
-export async function getFullEnrollmentReport() {
+export async function getFullEnrollmentReport(schoolYear?: number) {
   const db = await getDb();
   if (!db) return [];
   const result = await db
@@ -293,7 +322,7 @@ export async function getFullEnrollmentReport() {
       studentId: students.id,
       studentName: students.name,
       studentMatricula: students.matricula,
-      classroomId: students.classroomId,
+      classroomId: classrooms.id,
       classroomName: classrooms.name,
       classroomYear: classrooms.year,
       classroomTrack: classrooms.track,
@@ -305,8 +334,9 @@ export async function getFullEnrollmentReport() {
     })
     .from(enrollments)
     .innerJoin(students, eq(enrollments.studentId, students.id))
-    .innerJoin(classrooms, eq(students.classroomId, classrooms.id))
-    .innerJoin(electives, eq(enrollments.electiveId, electives.id));
+    .innerJoin(classrooms, eq(classrooms.id, turmaNoAno))
+    .innerJoin(electives, eq(enrollments.electiveId, electives.id))
+    .where(eq(enrollments.schoolYear, schoolYear ?? anoAtual));
   return result;
 }
 

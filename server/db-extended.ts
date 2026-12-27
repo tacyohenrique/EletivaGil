@@ -9,7 +9,7 @@ import {
   type EnrollmentPeriod,
   type InsertElective,
 } from "../drizzle/schema";
-import { getDb } from "./db";
+import { anoAtual, getDb, turmaDoAluno } from "./db";
 
 // ─── Enrollment Period Functions ─────────────────────────────────────────────
 export async function getEnrollmentPeriodByYear(year: number): Promise<EnrollmentPeriod | undefined> {
@@ -19,6 +19,7 @@ export async function getEnrollmentPeriodByYear(year: number): Promise<Enrollmen
     .select()
     .from(enrollmentPeriods)
     .where(and(
+      eq(enrollmentPeriods.schoolYear, anoAtual),
       eq(enrollmentPeriods.year, year),
       eq(enrollmentPeriods.isActive, true),
       gte(enrollmentPeriods.endDate, new Date())
@@ -37,6 +38,7 @@ export async function isEnrollmentPeriodActive(year: number): Promise<boolean> {
     .from(enrollmentPeriods)
     .where(
       and(
+        eq(enrollmentPeriods.schoolYear, anoAtual),
         eq(enrollmentPeriods.year, year),
         eq(enrollmentPeriods.isActive, true),
         lt(enrollmentPeriods.startDate, now),
@@ -47,14 +49,14 @@ export async function isEnrollmentPeriodActive(year: number): Promise<boolean> {
   return period.length > 0;
 }
 
-export async function getAllEnrollmentPeriods(): Promise<EnrollmentPeriod[]> {
+export async function getAllEnrollmentPeriods(schoolYear?: number): Promise<EnrollmentPeriod[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(enrollmentPeriods);
+  return db.select().from(enrollmentPeriods).where(eq(enrollmentPeriods.schoolYear, schoolYear ?? anoAtual));
 }
 
 type AlteracaoPeriodo = Partial<Pick<EnrollmentPeriod, "startDate" | "endDate" | "isActive">>;
-type Periodo = { novo: InsertEnrollmentPeriod } | { id: number; dados: AlteracaoPeriodo };
+type Periodo = { novo: Omit<InsertEnrollmentPeriod, "schoolYear"> } | { id: number; dados: AlteracaoPeriodo };
 
 export async function salvarPeriodo(input: Periodo) {
   const db = await getDb();
@@ -62,7 +64,8 @@ export async function salvarPeriodo(input: Periodo) {
 
   // A tabela é pequena. Trave os períodos na mesma ordem até concluir a gravação.
   const gravar = () => db.transaction(async tx => {
-    const todos = await tx.select().from(enrollmentPeriods).orderBy(asc(enrollmentPeriods.id)).for("update");
+    const todos = await tx.select().from(enrollmentPeriods)
+      .where(eq(enrollmentPeriods.schoolYear, anoAtual)).orderBy(asc(enrollmentPeriods.id)).for("update");
     const atual = "id" in input ? todos.find(p => p.id === input.id) : undefined;
     if ("id" in input && !atual) return "ausente" as const;
     const periodo = "novo" in input ? input.novo : { ...atual!, ...input.dados };
@@ -72,7 +75,7 @@ export async function salvarPeriodo(input: Periodo) {
       p.startDate < periodo.endDate && p.endDate > periodo.startDate
     )) return "conflito" as const;
 
-    if ("novo" in input) await tx.insert(enrollmentPeriods).values(input.novo);
+    if ("novo" in input) await tx.insert(enrollmentPeriods).values({ ...input.novo, schoolYear: anoAtual });
     else await tx.update(enrollmentPeriods).set(input.dados).where(eq(enrollmentPeriods.id, input.id));
     return "salvo" as const;
   }, { isolationLevel: "repeatable read" });
@@ -88,18 +91,20 @@ export async function salvarPeriodo(input: Periodo) {
 }
 
 // ─── Elective Extended Functions ─────────────────────────────────────────────
-export async function createElectiveExtended(data: InsertElective): Promise<number> {
+export async function createElectiveExtended(data: Omit<InsertElective, "schoolYear">): Promise<number> {
   const db = await getDb();
   if (!db) throw new Error("Database not initialized");
-  const result = await db.insert(electives).values(data);
+  const result = await db.insert(electives).values({ ...data, schoolYear: anoAtual });
   return result[0].insertId;
 }
 
-export async function deleteElective(id: number): Promise<"deleted" | "has_students"> {
+export async function deleteElective(id: number): Promise<"deleted" | "has_students" | "missing"> {
   const db = await getDb();
   if (!db) throw new Error("Banco indisponível");
   return db.transaction(async tx => {
-    await tx.select().from(electives).where(eq(electives.id, id)).for("update");
+    const [eletiva] = await tx.select().from(electives)
+      .where(and(eq(electives.id, id), eq(electives.schoolYear, anoAtual))).for("update");
+    if (!eletiva) return "missing" as const;
     const [inscrito] = await tx.select().from(enrollments).where(eq(enrollments.electiveId, id)).limit(1);
     if (inscrito) return "has_students" as const;
     await tx.delete(electives).where(eq(electives.id, id));
@@ -121,7 +126,7 @@ export async function getStudentEnrollment(studentId: number): Promise<any | und
     })
     .from(enrollments)
     .innerJoin(electives, eq(enrollments.electiveId, electives.id))
-    .where(eq(enrollments.studentId, studentId))
+    .where(and(eq(enrollments.studentId, studentId), eq(enrollments.schoolYear, anoAtual)))
     .limit(1);
   return result[0] ?? undefined;
 }
@@ -133,15 +138,18 @@ export async function moveStudentToElective(studentId: number, newElectiveId: nu
   // A troca só vale por inteiro: sem vaga no destino, o aluno continua onde estava
   return db.transaction(async tx => {
     const [elective] = await tx.select().from(electives)
-      .where(eq(electives.id, newElectiveId)).for("update");
+      .where(and(eq(electives.id, newElectiveId), eq(electives.schoolYear, anoAtual))).for("update");
     if (!elective?.isActive) return "unavailable" as const;
 
     const [{ total }] = await tx.select({ total: sql<number>`count(*)` }).from(enrollments)
       .where(and(eq(enrollments.electiveId, newElectiveId), ne(enrollments.studentId, studentId)));
     if (Number(total) >= elective.maxStudents) return "full" as const;
 
-    await tx.delete(enrollments).where(eq(enrollments.studentId, studentId));
-    await tx.insert(enrollments).values({ studentId, electiveId: newElectiveId });
+    await tx.delete(enrollments)
+      .where(and(eq(enrollments.studentId, studentId), eq(enrollments.schoolYear, elective.schoolYear)));
+    await tx.insert(enrollments).values({
+      studentId, electiveId: newElectiveId, schoolYear: elective.schoolYear, classroomId: turmaDoAluno(studentId),
+    });
     return "moved" as const;
   });
 }
@@ -149,7 +157,8 @@ export async function moveStudentToElective(studentId: number, newElectiveId: nu
 export async function removeStudentFromElective(studentId: number): Promise<void> {
   const db = await getDb();
   if (!db) return;
-  await db.delete(enrollments).where(eq(enrollments.studentId, studentId));
+  await db.delete(enrollments)
+    .where(and(eq(enrollments.studentId, studentId), eq(enrollments.schoolYear, anoAtual)));
 }
 
 // ─── Audit Log Functions ────────────────────────────────────────────────────
