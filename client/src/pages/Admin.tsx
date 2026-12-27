@@ -726,7 +726,7 @@ export default function Admin() {
 
         {/* Export */}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={exportExcel} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-0" disabled={!report.length}>
+          <Button onClick={exportExcel} className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white border-0" disabled={!report.length}>
             <FileSpreadsheet className="w-4 h-4 mr-2" />Exportar Excel
           </Button>
           <Button onClick={exportPDF} variant="outline" className="rounded-xl border-2 hover:bg-blue-50 font-semibold"
