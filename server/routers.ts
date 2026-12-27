@@ -21,6 +21,7 @@ import {
   getEnrollmentsByStudent,
   getEnrollmentsWithStudentsByElective,
   getFullEnrollmentReport,
+  getSchoolYears,
   getStudentByMatricula,
   getStudentsWithEnrollment,
   isStudentEnrolled,
@@ -38,6 +39,9 @@ import {
 import { broadcast } from "./vacancies";
 import { adminExtendedRouter } from "./routers-extended";
 import { limparFalhas, minutosDeEspera, registrarFalha } from "./login-limit";
+
+// Sem informar o ano, vale o ano letivo atual
+const doAno = z.object({ schoolYear: z.number().int().optional() }).optional();
 
 // A mesma resposta nos dois casos não revela quais matrículas existem
 const DADOS_INCORRETOS = "Matrícula ou data de nascimento incorreta";
@@ -289,8 +293,11 @@ export const appRouter = router({
     // O painel consulta o servidor em vez de guardar uma senha no navegador
     access: publicProcedure.query(({ ctx }) => isAdmin(ctx)),
 
-    listElectives: adminProcedure.query(async () => {
-      const electiveList = await getElectivesForAdmin();
+    // Do mais novo para o mais antigo: o primeiro é o atual
+    schoolYears: adminProcedure.query(() => getSchoolYears()),
+
+    listElectives: adminProcedure.input(doAno).query(async ({ input }) => {
+      const electiveList = await getElectivesForAdmin(input?.schoolYear);
       const counts = await getAllEnrollmentCounts();
       return electiveList.map((e) => ({
         ...e,
@@ -339,14 +346,12 @@ export const appRouter = router({
         return { success: true };
       }),
 
-    listStudents: adminProcedure.query(getStudentsWithEnrollment),
+    listStudents: adminProcedure.query(() => getStudentsWithEnrollment()),
 
-    fullReport: adminProcedure.query(getFullEnrollmentReport),
+    fullReport: adminProcedure.input(doAno).query(({ input }) => getFullEnrollmentReport(input?.schoolYear)),
 
     // ─── Enrollment Period Management ────────────────────────────────────
-    getPeriods: adminProcedure.query(async () => {
-      return getAllEnrollmentPeriods();
-    }),
+    getPeriods: adminProcedure.input(doAno).query(({ input }) => getAllEnrollmentPeriods(input?.schoolYear)),
 
     createPeriod: adminProcedure
       .input(
