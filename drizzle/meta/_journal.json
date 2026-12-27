@@ -29,6 +29,13 @@
       "when": 1797912751024,
       "tag": "0003_indice_inscricoes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1798342408576,
+      "tag": "0004_ano_letivo",
+      "breakpoints": true
     }
   ]
 }

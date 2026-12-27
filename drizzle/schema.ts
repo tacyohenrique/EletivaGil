@@ -8,7 +8,9 @@ import {
   date,
   boolean,
   tinyint,
+  smallint,
   index,
+  unique,
 } from "drizzle-orm/mysql-core";
 
 // ─── Users (Manus OAuth, for admin access) ───────────────────────────────────
@@ -42,6 +44,13 @@ export const classrooms = mysqlTable("classrooms", {
 
 export type Classroom = typeof classrooms.$inferSelect;
 
+// ─── School Years (Anos letivos) ─────────────────────────────────────────────
+// O maior ano é o atual. Os anteriores ficam guardados só para consulta.
+export const schoolYears = mysqlTable("schoolYears", {
+  year: smallint("year").primaryKey(), // 2026, 2027...
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
 // ─── Students (Alunos) ───────────────────────────────────────────────────────
 export const students = mysqlTable("students", {
   id: int("id").autoincrement().primaryKey(),
@@ -59,6 +68,7 @@ export type InsertStudent = typeof students.$inferInsert;
 // ─── Electives (Eletivas) ────────────────────────────────────────────────────
 export const electives = mysqlTable("electives", {
   id: int("id").autoincrement().primaryKey(),
+  schoolYear: smallint("schoolYear").notNull(),
   name: varchar("name", { length: 128 }).notNull(),
   teacherName: varchar("teacherName", { length: 128 }).notNull(),
   description: text("description"),
@@ -76,6 +86,7 @@ export type InsertElective = typeof electives.$inferInsert;
 // ─── Enrollment Period (Período de Inscrições) ──────────────────────────────
 export const enrollmentPeriods = mysqlTable("enrollmentPeriods", {
   id: int("id").autoincrement().primaryKey(),
+  schoolYear: smallint("schoolYear").notNull(),
   year: tinyint("year").notNull(), // 1, 2, 3
   startDate: timestamp("startDate").notNull(),
   endDate: timestamp("endDate").notNull(),
@@ -90,10 +101,15 @@ export type InsertEnrollmentPeriod = typeof enrollmentPeriods.$inferInsert;
 // ─── Enrollments (Matrículas em Eletivas) ────────────────────────────────────
 export const enrollments = mysqlTable("enrollments", {
   id: int("id").autoincrement().primaryKey(),
-  studentId: int("studentId").notNull().unique(), // Each student can only be enrolled in ONE elective
+  studentId: int("studentId").notNull(),
   electiveId: int("electiveId").notNull(),
+  schoolYear: smallint("schoolYear").notNull(),
+  classroomId: int("classroomId").notNull(), // Turma no dia da inscrição
   enrolledAt: timestamp("enrolledAt").defaultNow().notNull(),
-}, table => [index("enrollments_electiveId_idx").on(table.electiveId)]);
+}, table => [
+  index("enrollments_electiveId_idx").on(table.electiveId),
+  unique("enrollments_student_year_unique").on(table.studentId, table.schoolYear), // Uma eletiva por ano letivo
+]);
 
 export type Enrollment = typeof enrollments.$inferSelect;
 export type InsertEnrollment = typeof enrollments.$inferInsert;
