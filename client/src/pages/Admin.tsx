@@ -512,16 +512,13 @@ function YearPanel({ year, electives, soConsulta, onRefetch }: { year: number; e
 export default function Admin() {
   const [, navigate] = useLocation();
   const [creating, setCreating] = useState(false);
-  const utils = trpc.useUtils();
   const { data: isAuth, isLoading: checking, isError, refetch: conferirDeNovo } = trpc.admin.access.useQuery(undefined, { retry: false });
   const logoutM = trpc.studentAuth.logout.useMutation({
-    onSuccess: async () => {
-      await utils.invalidate();
-      navigate("/login");
-    },
+    // Recarrega, para nada desta pessoa ficar em memória
+    onSuccess: () => window.location.assign("/login"),
     onError: e => toast.error(e.message),
   });
-  useSessaoVencida(!!isAuth, logoutM.isPending || logoutM.isSuccess);
+  useSessaoVencida(!!isAuth);
 
   const { data: anos = [] } = trpc.admin.schoolYears.useQuery(undefined, { enabled: !!isAuth });
   const [anoEscolhido, setAnoEscolhido] = useState<number>();

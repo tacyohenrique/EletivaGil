@@ -218,20 +218,15 @@ export default function Dashboard() {
   const { student, isLoading: authLoading, semResposta, refetch } = useStudentAuth();
   const utils = trpc.useUtils();
   const logoutMutation = trpc.studentAuth.logout.useMutation({
-    onSuccess: async () => {
-      // Computador compartilhado: nada do aluno anterior fica em memória
-      await utils.invalidate();
-      utils.studentAuth.me.setData(undefined, null);
-      navigate("/login");
-    },
+    // Recarrega, para nada desta pessoa ficar em memória
+    onSuccess: () => window.location.assign("/login"),
   });
   const { vacancies, connected } = useVacancies();
 
-  const saindo = logoutMutation.isPending || logoutMutation.isSuccess;
-  useSessaoVencida(!!student, saindo);
+  useSessaoVencida(!!student);
   useEffect(() => {
-    if (!authLoading && !semResposta && !student && !saindo) navigate("/login");
-  }, [authLoading, semResposta, student, saindo, navigate]);
+    if (!authLoading && !semResposta && !student) navigate("/login");
+  }, [authLoading, semResposta, student, navigate]);
 
   const year = student?.classroom?.year ?? 1;
   const classroomName = student?.classroom?.name ?? "";
