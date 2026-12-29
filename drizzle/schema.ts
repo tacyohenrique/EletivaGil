@@ -11,6 +11,7 @@ import {
   smallint,
   index,
   unique,
+  primaryKey,
 } from "drizzle-orm/mysql-core";
 
 // ─── Users (Manus OAuth, for admin access) ───────────────────────────────────
@@ -39,6 +40,7 @@ export const classrooms = mysqlTable("classrooms", {
   name: varchar("name", { length: 64 }).notNull(), // SPARTTA, ELECTRA, etc.
   color: varchar("color", { length: 32 }).notNull(), // VERMELHA, AZUL, etc.
   colorHex: varchar("colorHex", { length: 16 }).notNull(), // #hex value
+  canEnroll: boolean("canEnroll").default(true).notNull(), // Participa das eletivas
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -48,6 +50,7 @@ export type Classroom = typeof classrooms.$inferSelect;
 // O maior ano é o atual. Os anteriores ficam guardados só para consulta.
 export const schoolYears = mysqlTable("schoolYears", {
   year: smallint("year").primaryKey(), // 2026, 2027...
+  promotedAt: timestamp("promotedAt"), // Quando os alunos passaram de ano. Vazio, ainda não passaram
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -72,7 +75,8 @@ export const electives = mysqlTable("electives", {
   name: varchar("name", { length: 128 }).notNull(),
   teacherName: varchar("teacherName", { length: 128 }).notNull(),
   description: text("description"),
-  year: tinyint("year").notNull(), // 1, 2, 3 — which year can enroll
+  // Ano e curso organizam o painel. Quem pode escolher está em electiveClassrooms
+  year: tinyint("year").notNull(), // 1, 2, 3
   track: mysqlEnum("track", ["ADM", "DS"]).notNull(), // Track (ADM or DS)
   maxStudents: int("maxStudents").default(45).notNull(),
   isActive: boolean("isActive").default(true).notNull(),
@@ -82,6 +86,15 @@ export const electives = mysqlTable("electives", {
 
 export type Elective = typeof electives.$inferSelect;
 export type InsertElective = typeof electives.$inferInsert;
+
+// ─── Elective Classrooms (Salas que podem escolher cada eletiva) ─────────────
+export const electiveClassrooms = mysqlTable("electiveClassrooms", {
+  electiveId: int("electiveId").notNull(),
+  classroomId: int("classroomId").notNull(),
+}, table => [
+  primaryKey({ columns: [table.electiveId, table.classroomId] }),
+  index("electiveClassrooms_classroomId_idx").on(table.classroomId),
+]);
 
 // ─── Enrollment Period (Período de Inscrições) ──────────────────────────────
 export const enrollmentPeriods = mysqlTable("enrollmentPeriods", {

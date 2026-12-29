@@ -36,6 +36,13 @@
       "when": 1798342408576,
       "tag": "0004_ano_letivo",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1798526468897,
+      "tag": "0005_salas_e_virada",
+      "breakpoints": true
     }
   ]
 }

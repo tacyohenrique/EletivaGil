@@ -7,7 +7,7 @@ if (!process.env.DATABASE_URL?.match(/^mysql:\/\/[^@]+@(localhost|127\.0\.0\.1)(
   throw new Error("Use um MySQL local descartável com o banco app_test");
 }
 
-const TABELAS = ["auditLogs", "classrooms", "electives", "enrollmentPeriods", "enrollments", "schoolYears", "studentSessions", "students", "users"];
+const TABELAS = ["auditLogs", "classrooms", "electiveClassrooms", "electives", "enrollmentPeriods", "enrollments", "schoolYears", "studentSessions", "students", "users"];
 let conexao: Connection;
 
 /** Aplica a migração em tabelas com outro nome, para não mexer nas que os outros testes usam. */
@@ -49,4 +49,17 @@ it("guarda no ano certo as inscrições feitas antes do ano letivo existir", asy
     conexao.query("INSERT INTO antes_enrollments (studentId, electiveId, schoolYear, classroomId) VALUES (1, 3, ?, 7)", [ano]);
   await expect(inscrever(2025)).rejects.toMatchObject({ code: "ER_DUP_ENTRY" });
   await inscrever(2026);
+});
+
+it("mantém as salas de cada eletiva e só o 1º ano de DS fora", async () => {
+  await conexao.query(`INSERT INTO antes_classrooms (id, number, year, track, section, name, color, colorHex) VALUES
+    (8, 2, 2, 'DS', 'B', 'Teste', 'Azul', '#0000ff'), (9, 3, 2, 'ADM', 'A', 'Teste', 'Azul', '#0000ff'),
+    (10, 4, 1, 'DS', 'A', 'Teste', 'Azul', '#0000ff'), (11, 5, 1, 'ADM', 'A', 'Teste', 'Azul', '#0000ff')`);
+
+  await aplicar("0005_salas_e_virada");
+
+  expect(await ler("SELECT electiveId, classroomId FROM antes_electiveClassrooms ORDER BY classroomId"))
+    .toEqual([{ electiveId: 3, classroomId: 7 }, { electiveId: 3, classroomId: 8 }]);
+  expect(await ler("SELECT id FROM antes_classrooms WHERE canEnroll = false")).toEqual([{ id: 10 }]);
+  expect(await ler("SELECT promotedAt FROM antes_schoolYears")).toEqual([{ promotedAt: null }]);
 });
