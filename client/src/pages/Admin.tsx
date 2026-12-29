@@ -16,6 +16,8 @@ import {
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import * as XLSX from "xlsx";
+import ClassroomPicker from "@/pages/admin/ClassroomPicker";
+import ClassroomsTab from "@/pages/admin/ClassroomsTab";
 import HistoryTab from "@/pages/admin/HistoryTab";
 import SchoolYearBar from "@/pages/admin/SchoolYearBar";
 import StudentsTab from "@/pages/admin/StudentsTab";
@@ -59,6 +61,7 @@ function GovBar() {
 interface ElectiveWithCount {
   id: number; name: string; teacherName: string; description?: string | null;
   year: number; track: "ADM" | "DS"; maxStudents: number; enrolledCount: number; isFull: boolean; isActive: boolean;
+  classroomIds: number[];
 }
 /** Preenchido ao consultar um ano letivo encerrado. Vazio, vale o atual. */
 type AnoPassado = number | undefined;
@@ -256,12 +259,13 @@ function EditElectiveDialog({ elective, open, onClose, onSaved }: { elective: El
   const [teacherName, setTeacherName] = useState(elective.teacherName);
   const [description, setDescription] = useState(elective.description ?? "");
   const [maxStudents, setMaxStudents] = useState(elective.maxStudents);
+  const [salas, setSalas] = useState(elective.classroomIds);
   const updateM = trpc.admin.updateElective.useMutation({ onSuccess: () => { toast.success("Eletiva atualizada!"); onSaved(); onClose(); }, onError: e => toast.error(e.message) });
   const deleteM = trpc.adminExtended.deleteElective.useMutation({ onSuccess: () => { toast.success("Eletiva excluída!"); onSaved(); onClose(); }, onError: e => toast.error(e.message) });
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-md rounded-2xl">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-bold">
             <Edit2 className="w-4 h-4" style={{ color: PE.blue }} />Editar Eletiva
@@ -282,6 +286,7 @@ function EditElectiveDialog({ elective, open, onClose, onSaved }: { elective: El
             <Label htmlFor="editar-vagas" className="text-sm font-semibold">Vagas máximas</Label>
             <Input id="editar-vagas" type="number" min={1} max={100} value={maxStudents} onChange={e => setMaxStudents(Number(e.target.value))} className="rounded-xl h-11" />
           </div>
+          <ClassroomPicker marcadas={salas} onMudar={setSalas} />
         </div>
         <DialogFooter>
           <Button variant="outline" className="rounded-xl" onClick={onClose}>Cancelar</Button>
@@ -292,7 +297,8 @@ function EditElectiveDialog({ elective, open, onClose, onSaved }: { elective: El
             </Button>
           )}
           <Button className="rounded-xl border-0 text-white" style={{ background: PE.blue }}
-            onClick={() => updateM.mutate({ id: elective.id, name, teacherName, description, maxStudents })} disabled={updateM.isPending}>
+            onClick={() => updateM.mutate({ id: elective.id, name, teacherName, description, maxStudents, classroomIds: salas })}
+            disabled={updateM.isPending || salas.length === 0}>
             {updateM.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}Salvar
           </Button>
         </DialogFooter>
@@ -304,6 +310,10 @@ function EditElectiveDialog({ elective, open, onClose, onSaved }: { elective: El
 /* ─── Create Elective Dialog ─────────────────────────────────────────────────── */
 function CreateElectiveDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [form, setForm] = useState({ name: "", teacherName: "", description: "", year: 1, track: "ADM" as "ADM" | "DS", maxStudents: 45 });
+  const { data: salas = [] } = trpc.classrooms.list.useQuery();
+  // Até alguém marcar, valem as salas do ano e do curso escolhidos
+  const [escolhidas, setEscolhidas] = useState<number[]>();
+  const classroomIds = escolhidas ?? salas.filter(s => s.year === form.year && s.track === form.track).map(s => s.id);
   const createM = trpc.adminExtended.createElective.useMutation({
     onSuccess: () => { toast.success("Eletiva criada!"); onSaved(); onClose(); },
     onError: e => toast.error(e.message),
@@ -312,13 +322,13 @@ function CreateElectiveDialog({ onClose, onSaved }: { onClose: () => void; onSav
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-md rounded-2xl">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-bold">
             <Plus className="w-4 h-4" style={{ color: PE.blue }} />Nova Eletiva
           </DialogTitle>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={e => { e.preventDefault(); createM.mutate(form); }}>
+        <form className="space-y-4" onSubmit={e => { e.preventDefault(); createM.mutate({ ...form, classroomIds }); }}>
           <div className="space-y-1.5">
             <Label htmlFor="nova-nome">Nome da eletiva</Label>
             <Input id="nova-nome" required maxLength={128} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="rounded-xl h-11" />
@@ -350,9 +360,10 @@ function CreateElectiveDialog({ onClose, onSaved }: { onClose: () => void; onSav
               <Input id="nova-vagas" type="number" min={1} max={100} required value={form.maxStudents} onChange={e => setForm({ ...form, maxStudents: Number(e.target.value) })} className="rounded-xl h-11" />
             </div>
           </div>
+          <ClassroomPicker marcadas={classroomIds} onMudar={setEscolhidas} />
           <DialogFooter>
             <Button type="button" variant="outline" className="rounded-xl" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" className="rounded-xl border-0 text-white" style={{ background: PE.blue }} disabled={createM.isPending}>
+            <Button type="submit" className="rounded-xl border-0 text-white" style={{ background: PE.blue }} disabled={createM.isPending || classroomIds.length === 0}>
               {createM.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}Criar eletiva
             </Button>
           </DialogFooter>
@@ -763,6 +774,11 @@ export default function Admin() {
                       <Users className="w-3.5 h-3.5" />Alunos
                     </TabsTrigger>
                   )}
+                  {!soConsulta && (
+                    <TabsTrigger value="salas" className="rounded-lg text-sm gap-1.5 data-[state=active]:shadow-sm">
+                      <School className="w-3.5 h-3.5" />Salas
+                    </TabsTrigger>
+                  )}
                   <TabsTrigger value="all" className="rounded-lg text-sm data-[state=active]:shadow-sm">Todas</TabsTrigger>
                   <TabsTrigger value="historico" className="rounded-lg text-sm data-[state=active]:shadow-sm">Histórico</TabsTrigger>
                 </TabsList>
@@ -770,6 +786,7 @@ export default function Admin() {
               <div className="p-6">
                 <TabsContent value="periodos"><PeriodsTab anoPassado={anoPassado} /></TabsContent>
                 <TabsContent value="alunos"><StudentsTab /></TabsContent>
+                <TabsContent value="salas"><ClassroomsTab ano={ano} temAnoAnterior={anos.length > 1} /></TabsContent>
                 <TabsContent value="historico"><HistoryTab /></TabsContent>
                 {[1,2,3].map(y => (
                   <TabsContent key={y} value={String(y)}>

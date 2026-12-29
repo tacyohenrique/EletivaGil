@@ -111,7 +111,7 @@ export default function StudentsTab() {
                     >
                       <option value="">Sem eletiva</option>
                       {eletivas
-                        .filter(e => e.id === aluno.electiveId || (e.isActive && e.year === aluno.year && e.track === aluno.track))
+                        .filter(e => e.id === aluno.electiveId || (e.isActive && e.classroomIds.includes(aluno.classroomId)))
                         .map(e => (
                           <option key={e.id} value={e.id} disabled={e.isFull && e.id !== aluno.electiveId}>
                             {e.name}{e.isFull && e.id !== aluno.electiveId ? " (lotada)" : ""}
