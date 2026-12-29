@@ -1,5 +1,7 @@
 # Eletiva Gil
 
+**Português** · [English](README.en.md)
+
 Sistema de inscrição em eletivas escolares. O aluno entra com matrícula e data de nascimento, consulta as opções do seu ano e escolhe uma eletiva. A administração organiza turmas e vagas, define períodos de inscrição e acompanha os relatórios. O painel recebe atualizações de vagas via Socket.IO.
 
 ## Executar no computador
@@ -66,3 +68,5 @@ A integração cria uma turma e dois alunos fictícios para disputar uma vaga. U
 4. Cadastre as eletivas e os períodos.
 
 Nada do ano anterior é apagado, e não há como desfazer a abertura pelo painel.
+
+[Trello público](https://trello.com/b/1nQOP7H4)
