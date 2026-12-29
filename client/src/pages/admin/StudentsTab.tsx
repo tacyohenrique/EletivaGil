@@ -9,7 +9,7 @@ import { filtrarAlunos, type Situacao } from "@/lib/alunos";
 import { trpc } from "@/lib/trpc";
 
 const LIMITE = 100;
-const campo = "h-10 w-full rounded-xl border border-input bg-white px-3 text-sm";
+const campo = "h-10 w-full min-w-0 max-w-full rounded-xl border border-input bg-white px-3 text-sm";
 
 export default function StudentsTab() {
   const utils = trpc.useUtils();
@@ -83,7 +83,7 @@ export default function StudentsTab() {
 
       {filtrados.length > 0 && (
         <div className="border border-gray-100 rounded-2xl overflow-hidden">
-          <Table>
+          <Table className="admin-list">
             <TableHeader>
               <TableRow className="bg-gray-50/80">
                 <TableHead>Aluno</TableHead>
