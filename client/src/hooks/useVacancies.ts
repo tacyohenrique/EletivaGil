@@ -8,12 +8,13 @@ export interface VacancyInfo {
   isFull: boolean;
 }
 
-export function useVacancies() {
+export function useVacancies(enabled = true) {
   const [vacancies, setVacancies] = useState<Record<number, VacancyInfo>>({});
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const socket = io(window.location.origin, {
       path: "/socket.io",
       transports: ["websocket", "polling"],
@@ -40,7 +41,7 @@ export function useVacancies() {
     return () => {
       socket.disconnect();
     };
-  }, []);
+  }, [enabled]);
 
   return { vacancies, connected };
 }

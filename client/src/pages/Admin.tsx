@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useVacancies } from "@/hooks/useVacancies";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -501,7 +502,14 @@ export default function Admin() {
   });
 
   const { data: electives = [], isLoading, refetch } = trpc.admin.listElectives.useQuery(undefined, { enabled: !!isAuth });
-  const { data: report = [], isSuccess: relatorioCarregado } = trpc.admin.fullReport.useQuery(undefined, { enabled: !!isAuth });
+  const { connected, vacancies } = useVacancies(!!isAuth);
+  const [exportando, setExportando] = useState(false);
+  useEffect(() => {
+    if (!isAuth || !connected) return;
+    void utils.admin.listElectives.invalidate();
+    void utils.admin.listStudents.invalidate();
+    void utils.admin.listStudentsInElective.invalidate();
+  }, [isAuth, connected, vacancies, utils]);
 
   /* ── Login Gate ── */
   if (!isAuth) {
@@ -571,7 +579,33 @@ export default function Admin() {
   }
 
   /* ── Export Excel ── */
-  const exportExcel = () => {
+  const exportar = async (formato: "pdf" | "excel") => {
+    const janela = formato === "pdf" ? window.open("", "_blank") : null;
+    if (formato === "pdf" && !janela) {
+      toast.error("Permita janelas neste site para abrir o relatório.");
+      return;
+    }
+    setExportando(true);
+    try {
+      const report = await utils.admin.fullReport.fetch(undefined, { staleTime: 0 });
+      if (janela) {
+        const ofertas = await utils.admin.listElectives.fetch(undefined, { staleTime: 0 });
+        exportPDF(janela, report, ofertas);
+      } else if (report.length) {
+        exportExcel(report);
+      } else {
+        toast.info("Sem inscrições registradas.");
+      }
+    } catch {
+      janela?.close();
+      toast.error("Não foi possível atualizar o relatório. Tente novamente.");
+    } finally {
+      setExportando(false);
+    }
+  };
+
+  type Relatorio = Awaited<ReturnType<typeof utils.admin.fullReport.fetch>>;
+  const exportExcel = (report: Relatorio) => {
     const wb = XLSX.utils.book_new();
     for (const year of [1,2,3]) {
       const yd = report.filter(r => r.electiveYear === year);
@@ -595,7 +629,7 @@ export default function Admin() {
   };
 
   /* ── Export PDF ── */
-  const exportPDF = () => {
+  const exportPDF = (w: Window, report: Relatorio, ofertas: typeof electives) => {
     let html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"/><title>Relatório Eletivas</title><style>
       body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:20px}
       .stripe{height:5px;background:linear-gradient(90deg,#003087 65%,#F5C518 65% 80%,#C8102E 80%);margin-bottom:12px}
@@ -612,12 +646,7 @@ export default function Admin() {
     <div class="stripe"></div>
     <div class="gov"><h1>ELETIVA GIL — Relatório de Inscrições</h1><p>ETE GIL RODRIGUES— Governo do Estado de Pernambuco — Secretaria de Educação</p></div>
     <p style="color:#666;font-size:10px;margin-bottom:20px">Gerado em: ${new Date().toLocaleString("pt-BR")} | Total: ${report.length} inscrições</p>`;
-    html += listasDoPdf(electives, report) + "</body></html>";
-    const w = window.open("","_blank");
-    if (!w) {
-      toast.error("Permita janelas neste site para abrir o relatório.");
-      return;
-    }
+    html += listasDoPdf(ofertas, report) + "</body></html>";
     w.document.write(html); w.document.close(); w.print();
   };
 
@@ -676,14 +705,16 @@ export default function Admin() {
 
         {/* Export */}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={exportExcel} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-0" disabled={!report.length}>
+          <Button onClick={() => exportar("excel")} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-0" disabled={exportando}>
             <FileSpreadsheet className="w-4 h-4 mr-2" />Exportar Excel
           </Button>
-          <Button onClick={exportPDF} variant="outline" className="rounded-xl border-2 hover:bg-blue-50 font-semibold"
-            style={{ color: PE.blue, borderColor: PE.blue }} disabled={!electives.length || !relatorioCarregado}>
+          <Button onClick={() => exportar("pdf")} variant="outline" className="rounded-xl border-2 hover:bg-blue-50 font-semibold"
+            style={{ color: PE.blue, borderColor: PE.blue }} disabled={exportando}>
             <FileText className="w-4 h-4 mr-2" />Exportar PDF
           </Button>
-          {!report.length && <p className="text-xs text-gray-600 self-center">Sem inscrições registradas</p>}
+          <p role="status" className="text-xs text-gray-600 self-center">
+            {connected ? "Vagas ao vivo" : "Reconectando às vagas ao vivo..."}
+          </p>
         </div>
 
         {/* Tabs */}
