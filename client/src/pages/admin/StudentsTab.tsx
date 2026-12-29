@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { filtrarAlunos, type Situacao } from "@/lib/alunos";
 import { trpc } from "@/lib/trpc";
+import ImportDialog from "@/pages/admin/ImportDialog";
 
 const LIMITE = 100;
 const campo = "h-10 w-full rounded-xl border border-input bg-white px-3 text-sm";
@@ -44,11 +45,14 @@ export default function StudentsTab() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h3 className="font-bold text-lg text-gray-900">Alunos</h3>
-        <p className="text-sm text-gray-600 mt-0.5">
-          {semEletiva === 0 ? "Todos já escolheram uma eletiva." : `${semEletiva} de ${alunos.length} ainda sem eletiva.`}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-bold text-lg text-gray-900">Alunos</h3>
+          <p className="text-sm text-gray-600 mt-0.5">
+            {alunos.length === 0 ? "Nenhum aluno cadastrado." : semEletiva === 0 ? "Todos já escolheram uma eletiva." : `${semEletiva} de ${alunos.length} ainda sem eletiva.`}
+          </p>
+        </div>
+        <ImportDialog />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

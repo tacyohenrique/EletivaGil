@@ -12,6 +12,7 @@ const ACOES: Record<string, string> = {
   create_classroom: "criou a sala",
   update_classroom: "alterou a sala",
   delete_classroom: "excluiu a sala",
+  import_students: "importou alunos:",
   promote_students: "passou os alunos de ano em",
 };
 
