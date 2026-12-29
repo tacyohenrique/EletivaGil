@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import {
+  classrooms,
   enrollmentPeriods,
   electives,
   enrollments,
@@ -9,6 +10,7 @@ import {
   type EnrollmentPeriod,
   type InsertElective,
 } from "../drizzle/schema";
+import { participaDasEletivas } from "./eletiva";
 import { getDb } from "./db";
 
 // ─── Enrollment Period Functions ─────────────────────────────────────────────
@@ -135,6 +137,15 @@ export async function moveStudentToElective(studentId: number, newElectiveId: nu
     const [elective] = await tx.select().from(electives)
       .where(eq(electives.id, newElectiveId)).for("update");
     if (!elective?.isActive) return "unavailable" as const;
+
+    const [aluno] = await tx.select({ isAdmin: students.isAdmin, turma: classrooms })
+      .from(students)
+      .innerJoin(classrooms, eq(students.classroomId, classrooms.id))
+      .where(eq(students.id, studentId)).for("update");
+    if (!aluno || !participaDasEletivas(aluno, aluno.turma)) return "ineligible" as const;
+    if (aluno.turma.year !== elective.year || aluno.turma.track !== elective.track) {
+      return "incompatible" as const;
+    }
 
     const [{ total }] = await tx.select({ total: sql<number>`count(*)` }).from(enrollments)
       .where(and(eq(enrollments.electiveId, newElectiveId), ne(enrollments.studentId, studentId)));

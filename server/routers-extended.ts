@@ -58,6 +58,12 @@ export const adminExtendedRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const resultado = await moveStudentToElective(input.studentId, input.electiveId);
+      if (resultado === "ineligible") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Este aluno não participa das eletivas" });
+      }
+      if (resultado === "incompatible") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Escolha uma eletiva do mesmo ano e curso do aluno" });
+      }
       if (resultado !== "moved") {
         throw new TRPCError({
           code: "CONFLICT",
