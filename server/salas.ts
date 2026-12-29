@@ -68,7 +68,8 @@ const mesmaSala = (a: DadosDaSala, b: DadosDaSala) =>
 export async function salvarSala(dados: DadosDaSala, id?: number) {
   const db = await banco();
   return db.transaction(async tx => {
-    // São poucas salas: travar todas impede duas iguais criadas ao mesmo tempo
+    // Uma gravação por vez: impede duas salas iguais criadas ao mesmo tempo
+    await tx.execute(sql`lock table ${classrooms} in share row exclusive mode`);
     const todas = await tx.select().from(classrooms).orderBy(asc(classrooms.id)).for("update");
     const atual = todas.find(s => s.id === id);
     if (id !== undefined && !atual) return { status: "ausente" } as const;
@@ -76,7 +77,7 @@ export async function salvarSala(dados: DadosDaSala, id?: number) {
     if (mudou && todas.some(s => s.id !== id && mesmaSala(s, dados))) return { status: "repetida" } as const;
 
     if (!atual) {
-      const [{ id: nova }] = await tx.insert(classrooms).values(dados).$returningId();
+      const [{ id: nova }] = await tx.insert(classrooms).values(dados).returning({ id: classrooms.id });
       return { status: "salva", id: nova } as const;
     }
     if (mudou && (await salaUsada(tx, atual.id))) return { status: "usada" } as const;
@@ -188,6 +189,6 @@ export async function eletivasDaSala(classroomId: number) {
       eq(electiveClassrooms.classroomId, classroomId),
       eq(electives.schoolYear, anoAtual),
       eq(electives.isActive, true)
-    ));
+    )).orderBy(asc(electives.id));
   return linhas.map(l => l.eletiva);
 }

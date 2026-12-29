@@ -8,8 +8,8 @@ import { appRouter } from "../server/routers";
 
 vi.mock("../server/vacancies", () => ({ broadcast: vi.fn() }));
 
-if (!process.env.DATABASE_URL?.match(/^mysql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
-  throw new Error("Use um MySQL local descartável com o banco app_test");
+if (!process.env.DATABASE_URL?.match(/^postgresql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
+  throw new Error("Use um PostgreSQL local descartável com o banco app_test");
 }
 
 const hora = 60 * 60 * 1000;
@@ -19,14 +19,14 @@ let db: Banco;
 const novaTurma = async (year: number, name: string) => {
   const [{ id }] = await db.insert(classrooms).values({
     number: 1, year, track: "DS", section: "A", name, color: "Azul", colorHex: "#0000ff",
-  }).$returningId();
+  }).returning();
   return id;
 };
 
 async function novoAluno(classroomId: number, isAdmin = false) {
   const [{ id }] = await db.insert(students).values({
     matricula: nanoid(10).toUpperCase(), name: "Pessoa Fictícia", birthDate: new Date("2008-05-10T12:00:00Z"), classroomId, isAdmin,
-  }).$returningId();
+  }).returning();
   const token = nanoid(48);
   await createStudentSession(id, token, new Date(Date.now() + hora));
   const caller = appRouter.createCaller({
@@ -39,7 +39,7 @@ async function novoAluno(classroomId: number, isAdmin = false) {
 
 beforeAll(async () => {
   const conexao = await getDb();
-  if (!conexao) throw new Error("MySQL indisponível");
+  if (!conexao) throw new Error("PostgreSQL indisponível");
   db = conexao;
   // Repetir o teste no mesmo banco começa de novo pelo ano de hoje
   const hoje = new Date().getFullYear();

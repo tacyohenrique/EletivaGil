@@ -88,27 +88,8 @@ export const appRouter = router({
           throw new TRPCError({ code: "UNAUTHORIZED", message: DADOS_INCORRETOS });
         }
 
-        // Compare birth date — MySQL DATE columns come back as Date objects at midnight UTC
-        // We compare the UTC date string (which is what was stored) against the input
-        let storedDate: string;
-        if (student.birthDate instanceof Date) {
-          // The date was stored as YYYY-MM-DD; MySQL returns it as midnight UTC
-          // Use UTC parts to get the original stored date
-          const d = student.birthDate;
-          const y = d.getUTCFullYear();
-          const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-          const day = String(d.getUTCDate()).padStart(2, "0");
-          storedDate = `${y}-${m}-${day}`;
-          // Also try local date in case of timezone difference
-          const yL = d.getFullYear();
-          const mL = String(d.getMonth() + 1).padStart(2, "0");
-          const dayL = String(d.getDate()).padStart(2, "0");
-          const localDate = `${yL}-${mL}-${dayL}`;
-          if (localDate === input.birthDate) storedDate = localDate;
-        } else {
-          storedDate = String(student.birthDate).split("T")[0];
-        }
-
+        // A data vem do banco como meia-noite em UTC
+        const storedDate = student.birthDate.toISOString().slice(0, 10);
         if (storedDate !== input.birthDate) {
           registrarFalha(matricula);
           throw new TRPCError({ code: "UNAUTHORIZED", message: DADOS_INCORRETOS });

@@ -1,5 +1,6 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import {
   InsertUser,
   classrooms,
@@ -22,7 +23,10 @@ let _db: ReturnType<typeof drizzle> | null = null;
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      const conexoes = new Pool({ connectionString: process.env.DATABASE_URL, max: 10, connectionTimeoutMillis: 15_000 });
+      // O Neon encerra conexões paradas. Sem este aviso tratado, o servidor cairia junto
+      conexoes.on("error", erro => console.warn("[Database] Conexão parada encerrada:", erro.message));
+      _db = drizzle(conexoes);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
@@ -76,7 +80,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   if (!values.lastSignedIn) values.lastSignedIn = new Date();
   if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
 
-  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
+  await db.insert(users).values(values).onConflictDoUpdate({ target: users.openId, set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
@@ -101,6 +105,9 @@ export async function getStudentById(id: number): Promise<Student | undefined> {
   return result[0] ?? undefined;
 }
 
+/** Ordem do português: sem isso, nomes com acento iriam para o fim da lista. */
+const ordemDoNome = sql`${students.name} collate "pt-BR-x-icu"`;
+
 /** Lista os alunos com a turma e a eletiva escolhida neste ano letivo, sem a data de nascimento. */
 export async function getStudentsWithEnrollment() {
   const db = await getDb();
@@ -122,14 +129,14 @@ export async function getStudentsWithEnrollment() {
     .innerJoin(classrooms, eq(students.classroomId, classrooms.id))
     .leftJoin(enrollments, and(eq(enrollments.studentId, students.id), eq(enrollments.schoolYear, anoAtual)))
     .leftJoin(electives, eq(enrollments.electiveId, electives.id))
-    .orderBy(classrooms.year, classrooms.track, classrooms.section, students.name);
+    .orderBy(classrooms.year, classrooms.track, classrooms.section, ordemDoNome);
 }
 
 // ─── Classrooms ──────────────────────────────────────────────────────────────
 export async function getAllClassrooms(): Promise<Classroom[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(classrooms);
+  return db.select().from(classrooms).orderBy(asc(classrooms.id));
 }
 
 export async function getClassroomById(id: number): Promise<Classroom | undefined> {
@@ -144,14 +151,14 @@ export async function getAllElectives(): Promise<Elective[]> {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(electives)
-    .where(and(eq(electives.isActive, true), eq(electives.schoolYear, anoAtual)));
+    .where(and(eq(electives.isActive, true), eq(electives.schoolYear, anoAtual))).orderBy(asc(electives.id));
 }
 
 /** Inclui as eletivas desativadas, para a administração poder reativá-las. */
 export async function getElectivesForAdmin(schoolYear?: number): Promise<Elective[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(electives).where(eq(electives.schoolYear, schoolYear ?? anoAtual));
+  return db.select().from(electives).where(eq(electives.schoolYear, schoolYear ?? anoAtual)).orderBy(asc(electives.id));
 }
 
 export async function getElectiveById(id: number): Promise<Elective | undefined> {
@@ -271,10 +278,10 @@ export async function enrollStudent(studentId: number, electiveId: number) {
     if (inscritos.length >= elective.maxStudents) return "full" as const;
 
     // O índice único do aluno no ano decide quando dois cliques chegam juntos
-    const [resultado] = await tx.insert(enrollments).ignore().values({
+    const gravadas = await tx.insert(enrollments).values({
       studentId, electiveId, schoolYear: elective.schoolYear, classroomId: turmaDoAluno(studentId),
-    });
-    return resultado.affectedRows === 1 ? ("enrolled" as const) : ("already_enrolled" as const);
+    }).onConflictDoNothing().returning({ id: enrollments.id });
+    return gravadas.length === 1 ? ("enrolled" as const) : ("already_enrolled" as const);
   }, { isolationLevel: "read committed" });
 }
 
@@ -323,7 +330,7 @@ export async function getEnrollmentsWithStudentsByElective(electiveId: number) {
     })
     .from(enrollments)
     .innerJoin(students, eq(enrollments.studentId, students.id))
-    .where(eq(enrollments.electiveId, electiveId));
+    .where(eq(enrollments.electiveId, electiveId)).orderBy(asc(enrollments.id));
   return result;
 }
 
@@ -351,7 +358,7 @@ export async function getFullEnrollmentReport(schoolYear?: number) {
     .innerJoin(students, eq(enrollments.studentId, students.id))
     .innerJoin(classrooms, eq(classrooms.id, turmaNoAno))
     .innerJoin(electives, eq(enrollments.electiveId, electives.id))
-    .where(eq(enrollments.schoolYear, schoolYear ?? anoAtual));
+    .where(eq(enrollments.schoolYear, schoolYear ?? anoAtual)).orderBy(asc(enrollments.id));
   return result;
 }
 

@@ -7,8 +7,8 @@ import { appRouter } from "../server/routers";
 
 vi.mock("../server/vacancies", () => ({ broadcast: vi.fn() }));
 
-if (!process.env.DATABASE_URL?.match(/^mysql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
-  throw new Error("Use um MySQL local descartável com o banco app_test");
+if (!process.env.DATABASE_URL?.match(/^postgresql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
+  throw new Error("Use um PostgreSQL local descartável com o banco app_test");
 }
 
 const hora = 60 * 60 * 1000;
@@ -31,7 +31,7 @@ async function novoAluno(isAdmin = false) {
   const matricula = nanoid(10).toUpperCase();
   const [{ id }] = await db.insert(students).values({
     matricula, name: "Pessoa Fictícia", birthDate: new Date("2008-05-10T12:00:00Z"), classroomId: turma, isAdmin,
-  }).$returningId();
+  }).returning();
   const token = nanoid(48);
   await createStudentSession(id, token, new Date(Date.now() + hora));
   const caller = appRouter.createCaller({
@@ -44,23 +44,23 @@ async function novoAluno(isAdmin = false) {
 
 beforeAll(async () => {
   const conexao = await getDb();
-  if (!conexao) throw new Error("MySQL indisponível");
+  if (!conexao) throw new Error("PostgreSQL indisponível");
   db = conexao;
   [{ id: turma }] = await db.insert(classrooms).values({
     number: 7, year: 2, track: "DS", section: "A", name: "Teste", color: "Azul", colorHex: "#0000ff",
-  }).$returningId();
+  }).returning();
   const base = { schoolYear: anoAtual, teacherName: "Docente", year: 2, maxStudents: 5 };
   const ids = await db.insert(electives).values([
     { ...base, name: "Robótica", track: "DS" as const },
     { ...base, name: "Fotografia", track: "DS" as const, maxStudents: 1 },
     { ...base, name: "Finanças", track: "ADM" as const },
-  ]).$returningId();
+  ]).returning();
   [eletivaDS, eletivaCheia, eletivaADM] = ids.map(({ id }) => id);
   await db.insert(electiveClassrooms).values([eletivaDS, eletivaCheia].map(electiveId => ({ electiveId, classroomId: turma })));
   await db.delete(enrollmentPeriods);
   [{ id: periodo }] = await db.insert(enrollmentPeriods).values({
     schoolYear: anoAtual, year: 2, startDate: new Date(Date.now() - hora), endDate: new Date(Date.now() + hora),
-  }).$returningId();
+  }).returning();
 });
 
 describe("inscrição do aluno", () => {

@@ -4,23 +4,23 @@ import {
   anoAtual, countEnrollmentsByElective, enrollStudent, getDb, getEnrollmentsByStudent, unenrollStudent,
 } from "../server/db";
 
-if (!process.env.DATABASE_URL?.match(/^mysql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
-  throw new Error("Use um MySQL local descartável com o banco app_test");
+if (!process.env.DATABASE_URL?.match(/^postgresql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
+  throw new Error("Use um PostgreSQL local descartável com o banco app_test");
 }
 
 it("confirma uma única inscrição e libera a vaga após cancelamento", async () => {
   const db = await getDb();
-  if (!db) throw new Error("MySQL indisponível");
+  if (!db) throw new Error("PostgreSQL indisponível");
   const [{ id: classroomId }] = await db.insert(classrooms).values({
     number: 1, year: 1, track: "DS", section: "A", name: "Teste", color: "Azul", colorHex: "#0000ff",
-  }).$returningId();
+  }).returning();
   const [{ id }] = await db.insert(electives).values({
     schoolYear: anoAtual, name: "Teste", teacherName: "Docente", year: 1, track: "DS", maxStudents: 1,
-  }).$returningId();
+  }).returning();
   await db.insert(electiveClassrooms).values({ electiveId: id, classroomId });
   const participants = await db.insert(students).values(["A", "B"].map(name => ({
     name, classroomId, matricula: name + classroomId, birthDate: new Date("2008-01-01"),
-  }))).$returningId();
+  }))).returning();
 
   const results = await Promise.all(participants.map(student => enrollStudent(student.id, id)));
   expect([...results].sort()).toEqual(["enrolled", "full"]);

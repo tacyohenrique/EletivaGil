@@ -45,8 +45,9 @@ export async function abrirAnoLetivo(year: number) {
 
     if (await haInscricoesAbertas(tx)) return "inscricoes_abertas" as const;
 
-    const [resultado] = await tx.insert(schoolYears).ignore().values({ year });
-    return resultado.affectedRows === 1 ? ("aberto" as const) : ("fora_de_ordem" as const);
+    const abertos = await tx.insert(schoolYears).values({ year })
+      .onConflictDoNothing().returning({ year: schoolYears.year });
+    return abertos.length === 1 ? ("aberto" as const) : ("fora_de_ordem" as const);
   });
 }
 
@@ -84,7 +85,8 @@ export async function isEnrollmentPeriodActive(year: number): Promise<boolean> {
 export async function getAllEnrollmentPeriods(schoolYear?: number): Promise<EnrollmentPeriod[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(enrollmentPeriods).where(eq(enrollmentPeriods.schoolYear, schoolYear ?? anoAtual));
+  return db.select().from(enrollmentPeriods).where(eq(enrollmentPeriods.schoolYear, schoolYear ?? anoAtual))
+    .orderBy(asc(enrollmentPeriods.id));
 }
 
 type AlteracaoPeriodo = Partial<Pick<EnrollmentPeriod, "startDate" | "endDate" | "isActive">>;
@@ -94,9 +96,8 @@ export async function salvarPeriodo(input: Periodo) {
   const db = await getDb();
   if (!db) throw new Error("Banco indisponível");
 
-  // A tabela é pequena. Trave os períodos na mesma ordem até concluir a gravação.
-  const gravar = () => db.transaction(async tx => {
-    // A primeira criação também precisa de um registro comum para serializar as gravações.
+  return db.transaction(async tx => {
+    // Uma gravação por vez: quem espera aqui só lê os períodos depois que a outra termina.
     await tx.select({ year: schoolYears.year }).from(schoolYears)
       .orderBy(desc(schoolYears.year)).limit(1).for("update");
     const todos = await tx.select().from(enrollmentPeriods)
@@ -113,16 +114,7 @@ export async function salvarPeriodo(input: Periodo) {
     if ("novo" in input) await tx.insert(enrollmentPeriods).values({ ...input.novo, schoolYear: anoAtual });
     else await tx.update(enrollmentPeriods).set(input.dados).where(eq(enrollmentPeriods.id, input.id));
     return "salvo" as const;
-  }, { isolationLevel: "repeatable read" });
-
-  try {
-    return await gravar();
-  } catch (erro) {
-    // Na primeira inserção duas transações podem travar a mesma lacuna do índice.
-    const falha = erro as { code?: string; cause?: { code?: string } };
-    if ((falha.cause?.code ?? falha.code) !== "ER_LOCK_DEADLOCK") throw erro;
-    return gravar();
-  }
+  }, { isolationLevel: "read committed" });
 }
 
 // ─── Elective Extended Functions ─────────────────────────────────────────────
@@ -134,7 +126,8 @@ export async function createElectiveExtended(
   const db = await getDb();
   if (!db) throw new Error("Database not initialized");
   return db.transaction(async tx => {
-    const [{ insertId: electiveId }] = await tx.insert(electives).values({ ...data, schoolYear: anoAtual });
+    const [{ id: electiveId }] = await tx.insert(electives).values({ ...data, schoolYear: anoAtual })
+      .returning({ id: electives.id });
     const escolhidas = salas ?? (await tx.select({ id: classrooms.id }).from(classrooms)
       .where(and(eq(classrooms.year, data.year), eq(classrooms.track, data.track)))).map(s => s.id);
     if (escolhidas.length > 0) {

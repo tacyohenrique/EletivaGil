@@ -10,8 +10,8 @@ import { appRouter } from "../server/routers";
 
 vi.mock("../server/vacancies", () => ({ broadcast: vi.fn() }));
 
-if (!process.env.DATABASE_URL?.match(/^mysql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
-  throw new Error("Use um MySQL local descartável com o banco app_test");
+if (!process.env.DATABASE_URL?.match(/^postgresql:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\/app_test(\?|$)/)) {
+  throw new Error("Use um PostgreSQL local descartável com o banco app_test");
 }
 
 const hora = 60 * 60 * 1000;
@@ -32,7 +32,7 @@ async function novoAluno(classroomId: number, isAdmin = false) {
   const matricula = nanoid(10).toUpperCase();
   const [{ id }] = await db.insert(students).values({
     matricula, name: "Pessoa Fictícia", birthDate: new Date("2008-05-10T12:00:00Z"), classroomId, isAdmin,
-  }).$returningId();
+  }).returning();
   const token = nanoid(48);
   await createStudentSession(id, token, new Date(Date.now() + hora));
   const caller = appRouter.createCaller({
@@ -52,13 +52,13 @@ const salaDe = async (id: number) =>
 // Este arquivo mexe em todos os alunos, então começa com o banco vazio
 beforeAll(async () => {
   const conexao = await getDb();
-  if (!conexao) throw new Error("MySQL indisponível");
+  if (!conexao) throw new Error("PostgreSQL indisponível");
   db = conexao;
   for (const tabela of [enrollments, enrollmentPeriods, studentSessions, students, electives, classrooms]) await db.delete(tabela);
   await db.delete(schoolYears).where(gt(schoolYears.year, anoNovo - 1));
 
   const criar = async (year: number, section: string, track: "ADM" | "DS" = "ADM") =>
-    (await db.insert(classrooms).values({ ...sala, year, section, track }).$returningId())[0].id;
+    (await db.insert(classrooms).values({ ...sala, year, section, track }).returning())[0].id;
   ids = {
     a1: await criar(1, "A"), ds1: await criar(1, "A", "DS"),
     a2: await criar(2, "A"), b2: await criar(2, "B"),

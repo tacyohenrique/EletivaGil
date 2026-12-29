@@ -1,14 +1,15 @@
 import "dotenv/config";
-import { drizzle } from "drizzle-orm/mysql2";
-import { migrate } from "drizzle-orm/mysql2/migrator";
-import mysql from "mysql2/promise";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Client } from "pg";
 
 // Aplica as migrações com o que já existe na imagem de produção, sem o drizzle-kit
 async function aplicarMigracoes() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("Configure DATABASE_URL");
 
-  const conexao = await mysql.createConnection(url);
+  const conexao = new Client({ connectionString: url });
+  await conexao.connect();
   try {
     await migrate(drizzle(conexao), { migrationsFolder: "./drizzle" });
     console.log("Migrações aplicadas.");

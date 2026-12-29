@@ -1,47 +1,12 @@
 {
   "version": "7",
-  "dialect": "mysql",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "5",
-      "when": 1773101299232,
-      "tag": "0000_odd_warpath",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "5",
-      "when": 1773101435688,
-      "tag": "0001_lying_stardust",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "5",
-      "when": 1773161359679,
-      "tag": "0002_messy_cloak",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "5",
-      "when": 1797912751024,
-      "tag": "0003_indice_inscricoes",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "5",
-      "when": 1798342408576,
-      "tag": "0004_ano_letivo",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "5",
-      "when": 1798526468897,
-      "tag": "0005_salas_e_virada",
+      "version": "7",
+      "when": 1798529825269,
+      "tag": "0000_inicio",
       "breakpoints": true
     }
   ]
