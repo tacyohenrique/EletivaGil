@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useStudentAuth } from "@/hooks/useStudentAuth";
@@ -224,6 +224,7 @@ export default function Dashboard() {
   const { data: enrollmentPeriod } = trpc.electives.enrollmentPeriod.useQuery(undefined, { enabled: !!student });
   const { data: isEnrollmentOpen } = trpc.electives.isEnrollmentOpen.useQuery(undefined, { enabled: !!student });
 
+  const enviando = useRef(false);
   const enrollMutation = trpc.enrollment.enroll.useMutation({
     onSuccess: async () => {
       await utils.electives.myEnrollment.invalidate();
@@ -368,7 +369,13 @@ export default function Dashboard() {
                     isFull={v.isFull}
                     enrolledCount={v.enrolled}
                     maxStudents={v.max}
-                    onEnroll={() => enrollMutation.mutate({ electiveId: e.id })}
+                    onEnroll={() => {
+                      if (enviando.current) return;
+                      enviando.current = true;
+                      enrollMutation.mutate({ electiveId: e.id }, {
+                        onSettled: () => { enviando.current = false; },
+                      });
+                    }}
                     isLoading={isActionLoading}
                     bloqueio={!isEnrollmentOpen ? "Inscrições fechadas" : enrolledElective ? "Você já tem uma eletiva" : null}
                   />

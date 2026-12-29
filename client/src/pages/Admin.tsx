@@ -242,6 +242,8 @@ function EditElectiveDialog({ elective, open, onClose, onSaved }: { elective: El
   const [teacherName, setTeacherName] = useState(elective.teacherName);
   const [description, setDescription] = useState(elective.description ?? "");
   const [maxStudents, setMaxStudents] = useState(elective.maxStudents);
+  const valido = name.trim() && teacherName.trim() && name.length <= 128 && teacherName.length <= 128
+    && Number.isInteger(maxStudents) && maxStudents >= 1 && maxStudents <= 100;
   const updateM = trpc.admin.updateElective.useMutation({ onSuccess: () => { toast.success("Eletiva atualizada!"); onSaved(); onClose(); }, onError: e => toast.error(e.message) });
   const deleteM = trpc.adminExtended.deleteElective.useMutation({ onSuccess: () => { toast.success("Eletiva excluída!"); onSaved(); onClose(); }, onError: e => toast.error(e.message) });
 
@@ -255,18 +257,18 @@ function EditElectiveDialog({ elective, open, onClose, onSaved }: { elective: El
         </DialogHeader>
         <div className="space-y-4 py-2">
           {[
-            { label: "Nome da Eletiva", value: name, set: setName },
-            { label: "Professor(a)", value: teacherName, set: setTeacherName },
+            { label: "Nome da Eletiva", value: name, set: setName, limite: 128 },
+            { label: "Professor(a)", value: teacherName, set: setTeacherName, limite: 128 },
             { label: "Descrição", value: description, set: setDescription },
-          ].map(({ label, value, set }) => (
+          ].map(({ label, value, set, limite }) => (
             <div key={label} className="space-y-1.5">
-              <Label htmlFor={`editar-${label}`} className="text-sm font-semibold">{label}</Label>
-              <Input id={`editar-${label}`} value={value} onChange={e => set(e.target.value)} className="rounded-xl h-11" />
+              <Label htmlFor={`editar-${label}`} className="text-sm font-semibold">{label}{limite && " (1 a 128 caracteres)"}</Label>
+              <Input required={!!limite} maxLength={limite} id={`editar-${label}`} value={value} onChange={e => set(e.target.value)} className="rounded-xl h-11" />
             </div>
           ))}
           <div className="space-y-1.5">
-            <Label htmlFor="editar-vagas" className="text-sm font-semibold">Vagas máximas</Label>
-            <Input id="editar-vagas" type="number" min={1} max={100} value={maxStudents} onChange={e => setMaxStudents(Number(e.target.value))} className="rounded-xl h-11" />
+            <Label htmlFor="editar-vagas" className="text-sm font-semibold">Vagas máximas (1 a 100)</Label>
+            <Input id="editar-vagas" required type="number" min={1} max={100} value={maxStudents || ""} onChange={e => setMaxStudents(Number(e.target.value))} className="rounded-xl h-11" />
           </div>
         </div>
         <DialogFooter>
@@ -278,7 +280,7 @@ function EditElectiveDialog({ elective, open, onClose, onSaved }: { elective: El
             </Button>
           )}
           <Button className="rounded-xl border-0 text-white" style={{ background: PE.blue }}
-            onClick={() => updateM.mutate({ id: elective.id, name, teacherName, description, maxStudents })} disabled={updateM.isPending}>
+            onClick={() => updateM.mutate({ id: elective.id, name, teacherName, description, maxStudents })} disabled={updateM.isPending || !valido}>
             {updateM.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}Salvar
           </Button>
         </DialogFooter>
@@ -304,13 +306,18 @@ function CreateElectiveDialog({ onClose, onSaved }: { onClose: () => void; onSav
             <Plus className="w-4 h-4" style={{ color: PE.blue }} />Nova Eletiva
           </DialogTitle>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={e => { e.preventDefault(); createM.mutate(form); }}>
+        <form className="space-y-4" onSubmit={e => { e.preventDefault();
+          if (!form.name.trim() || !form.teacherName.trim()) {
+            toast.error("Informe o nome da eletiva e do professor.");
+            return;
+          }
+          createM.mutate(form); }}>
           <div className="space-y-1.5">
-            <Label htmlFor="nova-nome">Nome da eletiva</Label>
+            <Label htmlFor="nova-nome">Nome da eletiva (1 a 128 caracteres)</Label>
             <Input id="nova-nome" required maxLength={128} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="rounded-xl h-11" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="nova-professor">Professor(a)</Label>
+            <Label htmlFor="nova-professor">Professor(a) (1 a 128 caracteres)</Label>
             <Input id="nova-professor" required maxLength={128} value={form.teacherName} onChange={e => setForm({ ...form, teacherName: e.target.value })} className="rounded-xl h-11" />
           </div>
           <div className="space-y-1.5">
@@ -332,7 +339,7 @@ function CreateElectiveDialog({ onClose, onSaved }: { onClose: () => void; onSav
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="nova-vagas">Vagas</Label>
+              <Label htmlFor="nova-vagas">Vagas (1 a 100)</Label>
               <Input id="nova-vagas" type="number" min={1} max={100} required value={form.maxStudents} onChange={e => setForm({ ...form, maxStudents: Number(e.target.value) })} className="rounded-xl h-11" />
             </div>
           </div>
