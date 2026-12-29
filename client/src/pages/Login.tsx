@@ -231,7 +231,7 @@ export default function Login() {
                 <Label htmlFor="matricula" className="text-sm font-semibold text-gray-700">Matrícula</Label>
                 <Input
                   id="matricula"
-                  type="text" inputMode="text" placeholder="Ex: 3868334"
+                  type="text" inputMode="text" placeholder="Ex: 0000000"
                   value={matricula} onChange={(e) => setMatricula(e.target.value.toUpperCase())}
                   className="h-12 font-mono tracking-widest text-center text-base rounded-xl border-gray-200 focus:border-[#003087]"
                   autoComplete="username" disabled={loginMutation.isPending}

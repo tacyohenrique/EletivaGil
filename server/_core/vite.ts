@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type Request } from "express";
 import fs from "fs";
 import { type Server } from "http";
 import { nanoid } from "nanoid";
@@ -46,6 +46,13 @@ export async function setupVite(app: Express, server: Server) {
   });
 }
 
+function htmlComPrevia(html: string, req: Request) {
+  const host = req.get("host");
+  if (!host || !/^[a-z0-9.:-]+$/i.test(host)) return html;
+  const protocolo = req.get("x-forwarded-proto")?.split(",")[0].trim() === "https" ? "https" : req.protocol;
+  return html.replace('content="/eletiva-gil.png"', `content="${protocolo}://${host}/eletiva-gil.png"`);
+}
+
 export function serveStatic(app: Express) {
   const distPath =
     process.env.NODE_ENV === "development"
@@ -57,10 +64,14 @@ export function serveStatic(app: Express) {
     );
   }
 
-  app.use(express.static(distPath));
+  const html = fs.readFileSync(path.resolve(distPath, "index.html"), "utf-8");
+  app.get("/index.html", (req, res) => {
+    res.type("html").send(htmlComPrevia(html, req));
+  });
+  app.use(express.static(distPath, { index: false, redirect: false }));
 
   // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+  app.use("*", (req, res) => {
+    res.type("html").send(htmlComPrevia(html, req));
   });
 }
