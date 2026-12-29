@@ -58,6 +58,17 @@ Em um terminal Bash com Docker, Node.js 22 e pnpm 10.4.1, execute na raiz após 
 
 A integração cria uma turma e dois alunos fictícios para disputar uma vaga. Uma inscrição deve ser confirmada e a outra recusada. Após o cancelamento, o segundo aluno consegue se inscrever. Os testes também viram o ano letivo e montam um banco vazio com a migração.
 
+## Trazer os dados do MySQL antigo
+
+As versões anteriores usavam MySQL. Para mudar, pare o site antigo, guarde uma cópia dele e rode, com o PostgreSQL ainda vazio:
+
+```sh
+pnpm db:migrate
+MYSQL_URL="mysql://..." DATABASE_URL="postgresql://..." pnpm db:copiar-mysql
+```
+
+O comando só lê o MySQL, copia tudo junto ou nada e mostra a contagem de cada tabela. As pessoas precisam entrar de novo no site. Para os testes também conferirem a cópia, informe um MySQL descartável em `MYSQL_TESTE_URL`.
+
 ## Importar alunos
 
 Na aba Alunos, "Importar planilha" aceita `.xls` e `.xlsx`, com uma turma por aba e as colunas Matrícula, Nome e Data de nascimento. O arquivo é lido no navegador, e só essas colunas vão para o servidor.

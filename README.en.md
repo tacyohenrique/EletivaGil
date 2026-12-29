@@ -60,3 +60,8 @@ Run from the repository root in Bash after installing dependencies. Use Docker, 
 Two fictional students compete for one place. One enrollment succeeds and the other fails. After cancellation, the second student can enroll.
 
 [Public Trello board](https://trello.com/b/1nQOP7H4)
+
+## Moving from the old MySQL database
+
+Stop the old site, back it up, then run `pnpm db:migrate` and `MYSQL_URL="..." DATABASE_URL="..." pnpm db:copiar-mysql` against an empty PostgreSQL database. It only reads MySQL, copies everything or nothing and prints row counts.
+
