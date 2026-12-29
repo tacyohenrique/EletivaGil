@@ -76,7 +76,7 @@ export async function getUserByOpenId(openId: string) {
 // ─── Students ────────────────────────────────────────────────────────────────
 export async function getStudentByMatricula(matricula: string): Promise<Student | undefined> {
   const db = await getDb();
-  if (!db) return undefined;
+  if (!db) throw new Error("Banco indisponível");
   const result = await db.select().from(students).where(eq(students.matricula, matricula)).limit(1);
   return result[0] ?? undefined;
 }

@@ -1,5 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { camposEletiva } from "./eletiva";
 import { router } from "./_core/trpc";
 import { getElectiveById } from "./db";
 import { adminProcedure } from "./session";
@@ -19,29 +20,19 @@ export const adminExtendedRouter = router({
   createElective: adminProcedure
     .input(
       z.object({
-        name: z.string().min(1),
-        teacherName: z.string().min(1),
+        name: camposEletiva.shape.name,
+        teacherName: camposEletiva.shape.teacherName,
         description: z.string().optional(),
         year: z.number().int().min(1).max(3),
         track: z.enum(["ADM", "DS"]),
-        maxStudents: z.number().int().min(1).max(100),
+        maxStudents: camposEletiva.shape.maxStudents,
       })
     )
     .mutation(async ({ input, ctx }) => {
-      try {
-        const electiveId = await createElectiveExtended({
-          ...input,
-          isActive: true,
-        });
-        await broadcast();
-        await logAuditAction("create_elective", ctx.admin, electiveId, "elective", input);
-        return { success: true, electiveId };
-      } catch (error) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Erro ao criar eletiva",
-        });
-      }
+      const electiveId = await createElectiveExtended({ ...input, isActive: true });
+      await broadcast();
+      await logAuditAction("create_elective", ctx.admin, electiveId, "elective", input);
+      return { success: true, electiveId };
     }),
 
   deleteElective: adminProcedure

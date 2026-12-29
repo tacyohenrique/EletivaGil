@@ -4,6 +4,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { camposEletiva } from "./eletiva";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
@@ -317,10 +318,10 @@ export const appRouter = router({
       .input(
         z.object({
           id: z.number().int(),
-          name: z.string().min(1).optional(),
-          teacherName: z.string().min(1).optional(),
+          name: camposEletiva.shape.name.optional(),
+          teacherName: camposEletiva.shape.teacherName.optional(),
           description: z.string().optional(),
-          maxStudents: z.number().int().min(1).max(100).optional(),
+          maxStudents: camposEletiva.shape.maxStudents.optional(),
           isActive: z.boolean().optional(),
         })
       )
