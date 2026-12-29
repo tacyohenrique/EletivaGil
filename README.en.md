@@ -20,7 +20,9 @@ Use `allowPublicKeyRetrieval=true` only locally or inside the Compose network. U
 
 ## Enrollment rules
 
-- Students select one elective for their class year and program.
+- Administrators choose which classes take part and which classes can pick each elective.
+- Students select one elective open to their class.
+- After opening a new school year, administrators can move students up one year. This deletes third-year students and their enrollments and cannot be undone. Back up the database first.
 - Enrollment and cancellation require an open period. Staff handle later changes.
 - Disabled electives remain available to administrators for reactivation.
 - Capacity cannot fall below current enrollment.

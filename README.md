@@ -20,7 +20,8 @@ O parâmetro `allowPublicKeyRetrieval=true` aceita a chave do MySQL sem TLS. Use
 
 ## Regras de inscrição
 
-- O aluno vê as eletivas do ano e do curso da turma e escolhe uma.
+- A administração escolhe, na aba Salas, quais salas participam e, em cada eletiva, quais podem escolhê-la.
+- O aluno vê as eletivas abertas para a sala dele e escolhe uma.
 - Inscrição e cancelamento só funcionam com o período aberto. Depois disso, a mudança é feita pela administração.
 - Eletivas desativadas somem para os alunos e continuam no painel para reativação.
 - O limite de vagas não pode ficar abaixo do número de inscritos.
@@ -64,9 +65,10 @@ A integração cria uma turma e dois alunos fictícios para disputar uma vaga. U
 
 1. Espere as inscrições terminarem ou desative o período. O painel não abre o ano novo com inscrições abertas.
 2. No painel, clique em "Abrir" ao lado do ano letivo e confirme.
-3. Coloque os alunos nas turmas novas. Crie turmas para o ano novo em vez de mudar o ano ou o nome das antigas, porque os relatórios anteriores usam as antigas.
-4. Cadastre as eletivas e os períodos.
+3. Exporte os relatórios que a escola quer guardar e faça uma cópia do banco.
+4. Na aba Salas, clique em "Passar alunos de ano". O 1º ano vai para o 2º, o 2º vai para o 3º e os alunos do 3º são apagados.
+5. Cadastre os alunos novos do 1º ano, as eletivas e os períodos.
 
-Nada do ano anterior é apagado, e não há como desfazer a abertura pelo painel.
+Abrir o ano não apaga nada. Passar os alunos de ano apaga quem estava no 3º, com todas as inscrições, inclusive nos relatórios anteriores. Quem administra o painel não é apagado. A passagem vale uma vez por ano letivo, só antes das primeiras inscrições, e não há como desfazer pelo painel.
 
 [Trello público](https://trello.com/b/1nQOP7H4)
