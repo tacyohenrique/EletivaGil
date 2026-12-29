@@ -20,6 +20,7 @@ Open `http://localhost:3000` or the port shown in the terminal. Migrations creat
 
 - Administrators choose which classes take part and which classes can pick each elective.
 - Students select one elective open to their class.
+- Administrators can import students from an `.xls` or `.xlsx` file. The panel previews every change before saving, never duplicates an ID and never deletes students missing from the file.
 - After opening a new school year, administrators can move students up one year. This deletes third-year students and their enrollments and cannot be undone. Back up the database first.
 - Enrollment and cancellation require an open period. Staff handle later changes.
 - Disabled electives remain available to administrators for reactivation.
