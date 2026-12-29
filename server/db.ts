@@ -1,8 +1,9 @@
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertUser,
   classrooms,
+  electiveClassrooms,
   electives,
   enrollments,
   schoolYears,
@@ -109,6 +110,7 @@ export async function getStudentsWithEnrollment() {
       id: students.id,
       name: students.name,
       matricula: students.matricula,
+      classroomId: students.classroomId,
       classroomName: classrooms.name,
       year: classrooms.year,
       track: classrooms.track,
@@ -152,20 +154,6 @@ export async function getElectivesForAdmin(schoolYear?: number): Promise<Electiv
   return db.select().from(electives).where(eq(electives.schoolYear, schoolYear ?? anoAtual));
 }
 
-export async function getElectivesByYear(year: number, track?: Elective["track"]): Promise<Elective[]> {
-  const db = await getDb();
-  if (!db) return [];
-  return db
-    .select()
-    .from(electives)
-    .where(and(
-      eq(electives.schoolYear, anoAtual),
-      eq(electives.year, year),
-      eq(electives.isActive, true),
-      track ? eq(electives.track, track) : undefined
-    ));
-}
-
 export async function getElectiveById(id: number): Promise<Elective | undefined> {
   const db = await getDb();
   if (!db) return undefined;
@@ -175,7 +163,8 @@ export async function getElectiveById(id: number): Promise<Elective | undefined>
 
 export async function updateElective(
   id: number,
-  data: Partial<Pick<Elective, "name" | "teacherName" | "description" | "maxStudents" | "isActive">>
+  data: Partial<Pick<Elective, "name" | "teacherName" | "description" | "maxStudents" | "isActive">>,
+  salas?: number[]
 ) {
   const db = await getDb();
   if (!db) throw new Error("Banco indisponível");
@@ -190,7 +179,20 @@ export async function updateElective(
         return { status: "lotada", inscritos: Number(row.total) } as const;
       }
     }
-    await tx.update(electives).set(data).where(eq(electives.id, id));
+    if (salas) {
+      const antes = await tx.select().from(electiveClassrooms).where(eq(electiveClassrooms.electiveId, id));
+      const saem = antes.map(s => s.classroomId).filter(s => !salas.includes(s));
+      const [preso] = saem.length === 0 ? [] : await tx.select({ sala: classrooms }).from(enrollments)
+        .innerJoin(students, eq(students.id, enrollments.studentId))
+        .innerJoin(classrooms, eq(classrooms.id, students.classroomId))
+        .where(and(eq(enrollments.electiveId, id), inArray(students.classroomId, saem))).limit(1);
+      if (preso) return { status: "sala_com_inscritos", sala: preso.sala } as const;
+      await tx.delete(electiveClassrooms).where(eq(electiveClassrooms.electiveId, id));
+      if (salas.length > 0) {
+        await tx.insert(electiveClassrooms).values(salas.map(classroomId => ({ electiveId: id, classroomId })));
+      }
+    }
+    if (Object.keys(data).length > 0) await tx.update(electives).set(data).where(eq(electives.id, id));
     return { status: "salva" } as const;
   });
 }
@@ -241,6 +243,10 @@ export async function getAllEnrollmentCounts(): Promise<Record<number, number>> 
 export const turmaDoAluno = (studentId: number) =>
   sql<number>`(select ${students.classroomId} from ${students} where ${students.id} = ${studentId})`;
 
+/** A eletiva precisa estar liberada para a sala em que o aluno está agora. */
+export const salaPodeEscolher = (studentId: number, electiveId: number) =>
+  and(eq(electiveClassrooms.electiveId, electiveId), eq(electiveClassrooms.classroomId, turmaDoAluno(studentId)));
+
 export async function enrollStudent(studentId: number, electiveId: number) {
   const db = await getDb();
   if (!db) throw new Error("Banco indisponível");
@@ -250,6 +256,8 @@ export async function enrollStudent(studentId: number, electiveId: number) {
     const [elective] = await tx.select().from(electives)
       .where(and(eq(electives.id, electiveId), eq(electives.schoolYear, anoAtual))).for("update");
     if (!elective?.isActive) return "unavailable" as const;
+    const [liberada] = await tx.select().from(electiveClassrooms).where(salaPodeEscolher(studentId, electiveId)).limit(1);
+    if (!liberada) return "other_classroom" as const;
 
     const [row] = await tx.select({ total: sql<number>`count(*)` })
       .from(enrollments).where(eq(enrollments.electiveId, electiveId));

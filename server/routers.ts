@@ -17,7 +17,6 @@ import {
   getAllEnrollmentCounts,
   getClassroomById,
   getElectiveById,
-  getElectivesByYear,
   getElectivesForAdmin,
   getEnrollmentsByStudent,
   getEnrollmentsWithStudentsByElective,
@@ -40,6 +39,8 @@ import {
 import { situacaoDoPeriodo } from "./periodo";
 import { broadcast } from "./vacancies";
 import { adminExtendedRouter } from "./routers-extended";
+import { classroomsRouter, conferirSalas, salasEscolhidas } from "./routers-salas";
+import { eletivasDaSala, rotuloDaSala, salasPorEletiva } from "./salas";
 import { limparFalhas, minutosDeEspera, registrarFalha } from "./login-limit";
 
 // Sem informar o ano, vale o ano letivo atual
@@ -115,9 +116,9 @@ export const appRouter = router({
 
         limparFalhas(matricula);
 
-        // As turmas do 1º ano de DS não participam das eletivas
+        // A coordenação escolhe no painel quais salas participam. Quem administra sempre entra
         const classroom = await getClassroomById(student.classroomId);
-        if (classroom?.year === 1 && classroom.track === "DS" && !student.isAdmin) {
+        if (classroom && !classroom.canEnroll && !student.isAdmin) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "Sua turma não pode se inscrever em eletivas",
@@ -161,11 +162,11 @@ export const appRouter = router({
 
   // ─── Electives ────────────────────────────────────────────────────────────
   electives: router({
-    // Eletivas que o aluno pode escolher, conforme o ano e o curso da turma
+    // Eletivas que o aluno pode escolher, conforme a sala dele
     available: studentProcedure.query(async ({ ctx }) => {
       const classroom = await getClassroomById(ctx.student.classroomId);
-      if (!classroom) return [];
-      const electiveList = await getElectivesByYear(classroom.year, classroom.track);
+      if (!classroom?.canEnroll) return [];
+      const electiveList = await eletivasDaSala(classroom.id);
       const counts = await getAllEnrollmentCounts();
       return electiveList.map((e) => ({
         ...e,
@@ -197,6 +198,10 @@ export const appRouter = router({
         const { student } = ctx;
         const classroom = await getClassroomById(student.classroomId);
         if (!classroom) throw new TRPCError({ code: "NOT_FOUND", message: "Turma não encontrada" });
+        // A sessão pode ser de antes de a sala deixar de participar
+        if (!classroom.canEnroll) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Sua turma não pode se inscrever em eletivas" });
+        }
 
         // Check if enrollment period is active
         const isOpen = await isEnrollmentPeriodActive(classroom.year);
@@ -210,22 +215,6 @@ export const appRouter = router({
         const elective = await getElectiveById(input.electiveId);
         if (!elective || !elective.isActive) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Eletiva não encontrada" });
-        }
-
-        // Check year match
-        if (elective.year !== classroom.year) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: `Esta eletiva é para o ${elective.year}° ano. Você está no ${classroom.year}° ano.`,
-          });
-        }
-
-        // Check track match
-        if (elective.track !== classroom.track) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: `Esta eletiva é para o track ${elective.track}. Você está no track ${classroom.track}.`,
-          });
         }
 
         // Check if already enrolled (UPDATED: Each student can only be in 1 elective)
@@ -246,6 +235,9 @@ export const appRouter = router({
         const result = await enrollStudent(student.id, input.electiveId);
         if (result === "unavailable") {
           throw new TRPCError({ code: "NOT_FOUND", message: "Eletiva indisponível" });
+        }
+        if (result === "other_classroom") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Esta eletiva não está aberta para a sua sala" });
         }
         if (result === "already_enrolled") {
           throw new TRPCError({ code: "CONFLICT", message: "Você já está inscrito em uma eletiva" });
@@ -293,8 +285,10 @@ export const appRouter = router({
     listElectives: adminProcedure.input(doAno).query(async ({ input }) => {
       const electiveList = await getElectivesForAdmin(input?.schoolYear);
       const counts = await getAllEnrollmentCounts();
+      const salas = await salasPorEletiva();
       return electiveList.map((e) => ({
         ...e,
+        classroomIds: salas[e.id] ?? [],
         enrolledCount: counts[e.id] ?? 0,
         isFull: (counts[e.id] ?? 0) >= e.maxStudents,
       }));
@@ -323,11 +317,13 @@ export const appRouter = router({
           description: z.string().optional(),
           maxStudents: z.number().int().min(1).max(100).optional(),
           isActive: z.boolean().optional(),
+          classroomIds: salasEscolhidas.optional(),
         })
       )
       .mutation(async ({ input, ctx }) => {
-        const { id, ...data } = input;
-        const resultado = await updateElective(id, data);
+        const { id, classroomIds, ...data } = input;
+        await conferirSalas(classroomIds);
+        const resultado = await updateElective(id, data, classroomIds);
         if (resultado.status === "ausente") throw new TRPCError({ code: "NOT_FOUND", message: "Eletiva não encontrada" });
         if (resultado.status === "lotada") {
           throw new TRPCError({
@@ -335,7 +331,13 @@ export const appRouter = router({
             message: `Já há ${resultado.inscritos} inscritos. O limite não pode ficar abaixo disso.`,
           });
         }
-        await logAuditAction("update_elective", ctx.admin, id, "elective", data);
+        if (resultado.status === "sala_com_inscritos") {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `Há alunos do ${rotuloDaSala(resultado.sala)} inscritos. Troque-os de eletiva antes de tirar a sala.`,
+          });
+        }
+        await logAuditAction("update_elective", ctx.admin, id, "elective", { ...data, classroomIds });
         await broadcast({ recarregar: true });
         return { success: true };
       }),
@@ -382,6 +384,9 @@ export const appRouter = router({
 
   // ─── Gestão de eletivas e alunos ───────────────────────────────────────────
   adminExtended: adminExtendedRouter,
+
+  // ─── Salas e virada de turmas ──────────────────────────────────────────────
+  classrooms: classroomsRouter,
 });
 
 export type AppRouter = typeof appRouter;

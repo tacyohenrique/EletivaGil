@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { classrooms, electives, students } from "../drizzle/schema";
+import { classrooms, electiveClassrooms, electives, students } from "../drizzle/schema";
 import {
   anoAtual, countEnrollmentsByElective, enrollStudent, getDb, getEnrollmentsByStudent, unenrollStudent,
 } from "../server/db";
@@ -17,6 +17,7 @@ it("confirma uma única inscrição e libera a vaga após cancelamento", async (
   const [{ id }] = await db.insert(electives).values({
     schoolYear: anoAtual, name: "Teste", teacherName: "Docente", year: 1, track: "DS", maxStudents: 1,
   }).$returningId();
+  await db.insert(electiveClassrooms).values({ electiveId: id, classroomId });
   const participants = await db.insert(students).values(["A", "B"].map(name => ({
     name, classroomId, matricula: name + classroomId, birthDate: new Date("2008-01-01"),
   }))).$returningId();

@@ -1,5 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import {
+  classrooms,
+  electiveClassrooms,
   enrollmentPeriods,
   electives,
   enrollments,
@@ -8,11 +10,27 @@ import {
   auditLogs,
   type InsertEnrollmentPeriod,
   type EnrollmentPeriod,
+  type Elective,
   type InsertElective,
 } from "../drizzle/schema";
-import { anoAtual, getDb, turmaDoAluno } from "./db";
+import { anoAtual, getDb, salaPodeEscolher, turmaDoAluno } from "./db";
+
+type Banco = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+type Transacao = Parameters<Parameters<Banco["transaction"]>[0]>[0];
 
 // ─── School Year Functions ───────────────────────────────────────────────────
+/** Há período do ano atual valendo neste momento, em qualquer série. */
+export async function haInscricoesAbertas(tx: Transacao): Promise<boolean> {
+  const agora = new Date();
+  const [aberto] = await tx.select().from(enrollmentPeriods).where(and(
+    eq(enrollmentPeriods.schoolYear, anoAtual),
+    eq(enrollmentPeriods.isActive, true),
+    lt(enrollmentPeriods.startDate, agora),
+    gt(enrollmentPeriods.endDate, agora)
+  )).limit(1);
+  return !!aberto;
+}
+
 /**
  * Abre o ano seguinte ao atual. Nada é apagado: o que está no banco continua no ano em que foi feito.
  * Quem chama informa o ano, para dois cliques seguidos não abrirem dois anos.
@@ -25,14 +43,7 @@ export async function abrirAnoLetivo(year: number) {
     if (atual && year !== atual.year + 1) return "fora_de_ordem" as const;
     if (year > new Date().getFullYear() + 1) return "cedo_demais" as const;
 
-    const agora = new Date();
-    const [aberto] = await tx.select().from(enrollmentPeriods).where(and(
-      eq(enrollmentPeriods.schoolYear, anoAtual),
-      eq(enrollmentPeriods.isActive, true),
-      lt(enrollmentPeriods.startDate, agora),
-      gt(enrollmentPeriods.endDate, agora)
-    )).limit(1);
-    if (aberto) return "inscricoes_abertas" as const;
+    if (await haInscricoesAbertas(tx)) return "inscricoes_abertas" as const;
 
     const [resultado] = await tx.insert(schoolYears).ignore().values({ year });
     return resultado.affectedRows === 1 ? ("aberto" as const) : ("fora_de_ordem" as const);
@@ -112,11 +123,22 @@ export async function salvarPeriodo(input: Periodo) {
 }
 
 // ─── Elective Extended Functions ─────────────────────────────────────────────
-export async function createElectiveExtended(data: Omit<InsertElective, "schoolYear">): Promise<number> {
+/** Sem escolher as salas, a eletiva vale para todas do mesmo ano e curso. */
+export async function createElectiveExtended(
+  data: Omit<InsertElective, "schoolYear" | "year" | "track"> & Pick<Elective, "year" | "track">,
+  salas?: number[]
+): Promise<number> {
   const db = await getDb();
   if (!db) throw new Error("Database not initialized");
-  const result = await db.insert(electives).values({ ...data, schoolYear: anoAtual });
-  return result[0].insertId;
+  return db.transaction(async tx => {
+    const [{ insertId: electiveId }] = await tx.insert(electives).values({ ...data, schoolYear: anoAtual });
+    const escolhidas = salas ?? (await tx.select({ id: classrooms.id }).from(classrooms)
+      .where(and(eq(classrooms.year, data.year), eq(classrooms.track, data.track)))).map(s => s.id);
+    if (escolhidas.length > 0) {
+      await tx.insert(electiveClassrooms).values(escolhidas.map(classroomId => ({ electiveId, classroomId })));
+    }
+    return electiveId;
+  });
 }
 
 export async function deleteElective(id: number): Promise<"deleted" | "has_students" | "missing"> {
@@ -128,6 +150,7 @@ export async function deleteElective(id: number): Promise<"deleted" | "has_stude
     if (!eletiva) return "missing" as const;
     const [inscrito] = await tx.select().from(enrollments).where(eq(enrollments.electiveId, id)).limit(1);
     if (inscrito) return "has_students" as const;
+    await tx.delete(electiveClassrooms).where(eq(electiveClassrooms.electiveId, id));
     await tx.delete(electives).where(eq(electives.id, id));
     return "deleted" as const;
   });
@@ -164,6 +187,8 @@ export async function moveStudentToElective(studentId: number, newElectiveId: nu
     const [elective] = await tx.select().from(electives)
       .where(and(eq(electives.id, newElectiveId), eq(electives.schoolYear, anoAtual))).for("update");
     if (!elective?.isActive) return "unavailable" as const;
+    const [liberada] = await tx.select().from(electiveClassrooms).where(salaPodeEscolher(studentId, newElectiveId)).limit(1);
+    if (!liberada) return "other_classroom" as const;
 
     const [{ total }] = await tx.select({ total: sql<number>`count(*)` }).from(enrollments)
       .where(and(eq(enrollments.electiveId, newElectiveId), ne(enrollments.studentId, studentId)));
@@ -232,7 +257,7 @@ export async function getAuditLogs(limit = 100) {
     action,
     createdAt,
     admin: nomeDoAluno.get(details.adminStudentId ?? 0) ?? "Conta administrativa",
-    student: targetType === "student" ? nomeDoAluno.get(targetId ?? 0) ?? null : null,
+    student: targetType === "student" ? nomeDoAluno.get(targetId ?? 0) ?? "aluno apagado" : null,
     elective: nomeDaEletiva.get(details.electiveId ?? (targetType === "elective" ? targetId ?? 0 : 0)) ?? details.name ?? null,
   }));
 }

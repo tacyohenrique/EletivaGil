@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { classrooms, electives, enrollmentPeriods, students } from "../drizzle/schema";
+import { classrooms, electiveClassrooms, electives, enrollmentPeriods, students } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { anoAtual, createStudentSession, getDb, getEnrollmentsByStudent } from "../server/db";
 import { appRouter } from "../server/routers";
@@ -56,6 +56,7 @@ beforeAll(async () => {
     { ...base, name: "Finanças", track: "ADM" as const },
   ]).$returningId();
   [eletivaDS, eletivaCheia, eletivaADM] = ids.map(({ id }) => id);
+  await db.insert(electiveClassrooms).values([eletivaDS, eletivaCheia].map(electiveId => ({ electiveId, classroomId: turma })));
   await db.delete(enrollmentPeriods);
   [{ id: periodo }] = await db.insert(enrollmentPeriods).values({
     schoolYear: anoAtual, year: 2, startDate: new Date(Date.now() - hora), endDate: new Date(Date.now() + hora),
@@ -63,7 +64,7 @@ beforeAll(async () => {
 });
 
 describe("inscrição do aluno", () => {
-  it("mostra somente eletivas do próprio curso", async () => {
+  it("mostra somente eletivas da própria sala", async () => {
     const { caller } = await novoAluno();
     const ids = (await caller.electives.available()).map(e => e.id);
     expect(ids).toContain(eletivaDS);

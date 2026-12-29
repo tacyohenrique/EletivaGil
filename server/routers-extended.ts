@@ -3,6 +3,7 @@ import { z } from "zod";
 import { router } from "./_core/trpc";
 import { getElectiveById } from "./db";
 import { adminProcedure } from "./session";
+import { conferirSalas, salasEscolhidas } from "./routers-salas";
 import { broadcast } from "./vacancies";
 import {
   abrirAnoLetivo,
@@ -43,14 +44,14 @@ export const adminExtendedRouter = router({
         year: z.number().int().min(1).max(3),
         track: z.enum(["ADM", "DS"]),
         maxStudents: z.number().int().min(1).max(100),
+        classroomIds: salasEscolhidas.optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const { classroomIds, ...dados } = input;
+      await conferirSalas(classroomIds);
       try {
-        const electiveId = await createElectiveExtended({
-          ...input,
-          isActive: true,
-        });
+        const electiveId = await createElectiveExtended({ ...dados, isActive: true }, classroomIds);
         await broadcast({ recarregar: true });
         await logAuditAction("create_elective", ctx.admin, electiveId, "elective", input);
         return { success: true, electiveId };
@@ -92,7 +93,11 @@ export const adminExtendedRouter = router({
       if (resultado !== "moved") {
         throw new TRPCError({
           code: "CONFLICT",
-          message: resultado === "full" ? "A eletiva escolhida está lotada" : "Eletiva indisponível",
+          message: {
+            full: "A eletiva escolhida está lotada",
+            unavailable: "Eletiva indisponível",
+            other_classroom: "Esta eletiva não está aberta para a sala do aluno",
+          }[resultado],
         });
       }
       await broadcast({ recarregar: true });
