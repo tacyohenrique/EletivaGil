@@ -25,6 +25,16 @@ jobs:
         options: >-
           --health-cmd="pg_isready -U runner -d app_test"
           --health-interval=5s --health-timeout=5s --health-retries=20
+      # Só para testar a cópia do banco antigo
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: app_test
+          MYSQL_ROOT_PASSWORD: local_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +51,7 @@ jobs:
       - name: Migrar e testar no PostgreSQL descartável
         env:
           DATABASE_URL: postgresql://runner:local_test@127.0.0.1:5432/app_test
+          MYSQL_TESTE_URL: mysql://root:local_test@127.0.0.1:3306/app_test?allowPublicKeyRetrieval=true
         run: |
           pnpm db:migrate
           pnpm test:integration
