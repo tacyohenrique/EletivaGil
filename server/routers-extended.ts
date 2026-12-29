@@ -49,7 +49,7 @@ export const adminExtendedRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const { classroomIds, ...dados } = input;
-      await conferirSalas(classroomIds);
+      await conferirSalas(classroomIds, dados.year);
       try {
         const electiveId = await createElectiveExtended({ ...dados, isActive: true }, classroomIds);
         await broadcast({ recarregar: true });

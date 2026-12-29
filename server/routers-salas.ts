@@ -14,11 +14,14 @@ export const FRASE_DA_VIRADA = "APAGAR 3 ANO";
 export const salasEscolhidas = z.array(z.number().int()).min(1, "Escolha pelo menos uma sala").max(100)
   .transform(ids => Array.from(new Set(ids)));
 
-export async function conferirSalas(ids?: number[]) {
+export async function conferirSalas(ids: number[] | undefined, ano: number) {
   if (!ids) return;
-  const existentes = new Set((await getAllClassrooms()).map(s => s.id));
-  if (ids.some(id => !existentes.has(id))) {
+  const salas = new Map((await getAllClassrooms()).map(s => [s.id, s]));
+  if (ids.some(id => !salas.has(id))) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Uma das salas não existe mais. Atualize a página." });
+  }
+  if (ids.some(id => salas.get(id)?.year !== ano)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Selecione apenas salas do ano da eletiva." });
   }
 }
 

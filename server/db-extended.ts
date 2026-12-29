@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, ne } from "drizzle-orm";
 import {
   classrooms,
   electiveClassrooms,
@@ -96,6 +96,9 @@ export async function salvarPeriodo(input: Periodo) {
 
   // A tabela é pequena. Trave os períodos na mesma ordem até concluir a gravação.
   const gravar = () => db.transaction(async tx => {
+    // A primeira criação também precisa de um registro comum para serializar as gravações.
+    await tx.select({ year: schoolYears.year }).from(schoolYears)
+      .orderBy(desc(schoolYears.year)).limit(1).for("update");
     const todos = await tx.select().from(enrollmentPeriods)
       .where(eq(enrollmentPeriods.schoolYear, anoAtual)).orderBy(asc(enrollmentPeriods.id)).for("update");
     const atual = "id" in input ? todos.find(p => p.id === input.id) : undefined;
@@ -187,12 +190,14 @@ export async function moveStudentToElective(studentId: number, newElectiveId: nu
     const [elective] = await tx.select().from(electives)
       .where(and(eq(electives.id, newElectiveId), eq(electives.schoolYear, anoAtual))).for("update");
     if (!elective?.isActive) return "unavailable" as const;
-    const [liberada] = await tx.select().from(electiveClassrooms).where(salaPodeEscolher(studentId, newElectiveId)).limit(1);
+    const [liberada] = await tx.select({ id: classrooms.id }).from(electiveClassrooms)
+      .innerJoin(classrooms, eq(classrooms.id, electiveClassrooms.classroomId))
+      .where(salaPodeEscolher(studentId, newElectiveId, elective.year)).limit(1).for("update");
     if (!liberada) return "other_classroom" as const;
 
-    const [{ total }] = await tx.select({ total: sql<number>`count(*)` }).from(enrollments)
-      .where(and(eq(enrollments.electiveId, newElectiveId), ne(enrollments.studentId, studentId)));
-    if (Number(total) >= elective.maxStudents) return "full" as const;
+    const inscritos = await tx.select({ id: enrollments.id }).from(enrollments)
+      .where(and(eq(enrollments.electiveId, newElectiveId), ne(enrollments.studentId, studentId))).for("update");
+    if (inscritos.length >= elective.maxStudents) return "full" as const;
 
     await tx.delete(enrollments)
       .where(and(eq(enrollments.studentId, studentId), eq(enrollments.schoolYear, elective.schoolYear)));
@@ -200,7 +205,7 @@ export async function moveStudentToElective(studentId: number, newElectiveId: nu
       studentId, electiveId: newElectiveId, schoolYear: elective.schoolYear, classroomId: turmaDoAluno(studentId),
     });
     return "moved" as const;
-  });
+  }, { isolationLevel: "read committed" });
 }
 
 export async function removeStudentFromElective(studentId: number): Promise<void> {

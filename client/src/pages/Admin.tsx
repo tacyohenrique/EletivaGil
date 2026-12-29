@@ -286,7 +286,7 @@ function EditElectiveDialog({ elective, open, onClose, onSaved }: { elective: El
             <Label htmlFor="editar-vagas" className="text-sm font-semibold">Vagas máximas</Label>
             <Input id="editar-vagas" type="number" min={1} max={100} value={maxStudents} onChange={e => setMaxStudents(Number(e.target.value))} className="rounded-xl h-11" />
           </div>
-          <ClassroomPicker marcadas={salas} onMudar={setSalas} />
+          <ClassroomPicker ano={elective.year} marcadas={salas} onMudar={setSalas} />
         </div>
         <DialogFooter>
           <Button variant="outline" className="rounded-xl" onClick={onClose}>Cancelar</Button>
@@ -344,13 +344,13 @@ function CreateElectiveDialog({ onClose, onSaved }: { onClose: () => void; onSav
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="nova-ano">Ano</Label>
-              <select id="nova-ano" value={form.year} onChange={e => setForm({ ...form, year: Number(e.target.value) })} className={campo}>
+              <select id="nova-ano" value={form.year} onChange={e => { setEscolhidas(undefined); setForm({ ...form, year: Number(e.target.value) }); }} className={campo}>
                 {[1, 2, 3].map(y => <option key={y} value={y}>{y}°</option>)}
               </select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="nova-curso">Curso</Label>
-              <select id="nova-curso" value={form.track} onChange={e => setForm({ ...form, track: e.target.value as "ADM" | "DS" })} className={campo}>
+              <select id="nova-curso" value={form.track} onChange={e => { setEscolhidas(undefined); setForm({ ...form, track: e.target.value as "ADM" | "DS" }); }} className={campo}>
                 <option>ADM</option>
                 <option>DS</option>
               </select>
@@ -360,7 +360,7 @@ function CreateElectiveDialog({ onClose, onSaved }: { onClose: () => void; onSav
               <Input id="nova-vagas" type="number" min={1} max={100} required value={form.maxStudents} onChange={e => setForm({ ...form, maxStudents: Number(e.target.value) })} className="rounded-xl h-11" />
             </div>
           </div>
-          <ClassroomPicker marcadas={classroomIds} onMudar={setEscolhidas} />
+          <ClassroomPicker ano={form.year} marcadas={classroomIds} onMudar={setEscolhidas} />
           <DialogFooter>
             <Button type="button" variant="outline" className="rounded-xl" onClick={onClose}>Cancelar</Button>
             <Button type="submit" className="rounded-xl border-0 text-white" style={{ background: PE.blue }} disabled={createM.isPending || classroomIds.length === 0}>

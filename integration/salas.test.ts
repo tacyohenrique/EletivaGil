@@ -2,7 +2,7 @@ import { eq, gt, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  classrooms, electives, enrollmentPeriods, enrollments, schoolYears, studentSessions, students,
+  classrooms, electiveClassrooms, electives, enrollmentPeriods, enrollments, schoolYears, studentSessions, students,
 } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { createStudentSession, getDb } from "../server/db";
@@ -43,8 +43,8 @@ async function novoAluno(classroomId: number, isAdmin = false) {
   return { id, matricula, caller };
 }
 
-const novaEletiva = async (classroomIds?: number[]) => (await admin.caller.adminExtended.createElective({
-  name: "Robótica", teacherName: "Docente", year: 2, track: "ADM", maxStudents: 5, classroomIds,
+const novaEletiva = async (classroomIds?: number[], year = 2) => (await admin.caller.adminExtended.createElective({
+  name: "Robótica", teacherName: "Docente", year, track: "ADM", maxStudents: 5, classroomIds,
 })).electiveId;
 const salaDe = async (id: number) =>
   (await db.select({ sala: students.classroomId }).from(students).where(eq(students.id, id)))[0]?.sala;
@@ -100,7 +100,26 @@ describe("salas", () => {
 });
 
 describe("salas de cada eletiva", () => {
-  it("mostra e aceita só a sala escolhida, mesmo de outro curso", async () => {
+  it("separa os três anos e recusa vínculo de outro ano até quando já existe no banco", async () => {
+    const turmas = [ids.a1, ids.a2, ids.a3];
+    const alunos = await Promise.all(turmas.map(id => novoAluno(id)));
+    const ofertas = await Promise.all(turmas.map((id, i) => novaEletiva([id], i + 1)));
+    await expect(novaEletiva([ids.a1], 2)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(admin.caller.admin.updateElective({ id: ofertas[1], classroomIds: [ids.a3] }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await db.insert(electiveClassrooms).values({ electiveId: ofertas[1], classroomId: ids.a1 });
+    for (const [i, aluno] of alunos.entries()) {
+      const disponiveis = await aluno.caller.electives.available();
+      expect(disponiveis.filter(e => ofertas.includes(e.id)).map(e => e.id)).toEqual([ofertas[i]]);
+      await expect(aluno.caller.enrollment.enroll({ electiveId: ofertas[(i + 1) % 3] }))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    await db.delete(electiveClassrooms).where(inArray(electiveClassrooms.electiveId, ofertas));
+    await db.delete(electives).where(inArray(electives.id, ofertas));
+    await db.delete(students).where(inArray(students.id, alunos.map(a => a.id)));
+  });
+
+  it("mostra e aceita só a sala escolhida do mesmo ano", async () => {
     const deA = await novoAluno(ids.a2);
     const deB = await novoAluno(ids.b2);
     const electiveId = await novaEletiva([ids.a2]);
@@ -112,7 +131,7 @@ describe("salas de cada eletiva", () => {
 
     await deA.caller.enrollment.enroll({ electiveId });
     await expect(admin.caller.admin.updateElective({ id: electiveId, classroomIds: [ids.b2] })).rejects.toThrow("2° A ADM");
-    await admin.caller.admin.updateElective({ id: electiveId, classroomIds: [ids.a2, ids.b2, ids.ds1] });
+    await admin.caller.admin.updateElective({ id: electiveId, classroomIds: [ids.a2, ids.b2] });
     expect([await ve(deA), await ve(deB)]).toEqual([true, true]);
 
     await expect(admin.caller.admin.updateElective({ id: electiveId, classroomIds: [] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
@@ -128,7 +147,7 @@ describe("salas de cada eletiva", () => {
 describe("salas que participam", () => {
   it("recusa na entrada e na inscrição, e volta quando liga de novo", async () => {
     const aluno = await novoAluno(ids.ds1);
-    const electiveId = await novaEletiva([ids.ds1]);
+    const electiveId = await novaEletiva([ids.ds1], 1);
     const dados = { ...sala, id: ids.ds1, year: 1, track: "DS" as const, section: "A" };
     const entrar = (matricula: string) => visitante().studentAuth.login({ matricula, birthDate: "2008-05-10" });
 
@@ -136,6 +155,8 @@ describe("salas que participam", () => {
     expect(await visitante().classrooms.notEnrolling()).toEqual(["1° A DS"]);
     await expect(entrar(aluno.matricula)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await aluno.caller.electives.available()).toEqual([]);
+    await expect(admin.caller.adminExtended.moveStudentToElective({ studentId: aluno.id, electiveId }))
+      .rejects.toMatchObject({ code: "CONFLICT" });
     await expect(aluno.caller.enrollment.enroll({ electiveId })).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     await admin.caller.classrooms.save({ ...dados, canEnroll: true });
@@ -150,7 +171,7 @@ it("passa os alunos de ano, apaga o 3º e guarda quem administra", async () => {
   const [do1, do2, do2b, do3, outroDo3] = [
     await novoAluno(ids.a1), await novoAluno(ids.a2), await novoAluno(ids.b2), await novoAluno(ids.a3), await novoAluno(ids.b3),
   ];
-  const electiveId = await novaEletiva([ids.a3]);
+  const electiveId = await novaEletiva([ids.a3], 3);
   await do3.caller.enrollment.enroll({ electiveId });
 
   const destinos = [{ de: ids.a1, para: ids.a2 }, { de: ids.a2, para: ids.a3 }, { de: ids.b2, para: ids.b3 }];

@@ -322,7 +322,11 @@ export const appRouter = router({
       )
       .mutation(async ({ input, ctx }) => {
         const { id, classroomIds, ...data } = input;
-        await conferirSalas(classroomIds);
+        if (classroomIds) {
+          const eletiva = await getElectiveById(id);
+          if (!eletiva) throw new TRPCError({ code: "NOT_FOUND", message: "Eletiva não encontrada" });
+          await conferirSalas(classroomIds, eletiva.year);
+        }
         const resultado = await updateElective(id, data, classroomIds);
         if (resultado.status === "ausente") throw new TRPCError({ code: "NOT_FOUND", message: "Eletiva não encontrada" });
         if (resultado.status === "lotada") {

@@ -181,7 +181,10 @@ export async function eletivasDaSala(classroomId: number) {
   if (!db) return [];
   const linhas = await db.select({ eletiva: electives }).from(electives)
     .innerJoin(electiveClassrooms, eq(electiveClassrooms.electiveId, electives.id))
+    .innerJoin(classrooms, eq(classrooms.id, electiveClassrooms.classroomId))
     .where(and(
+      eq(classrooms.year, electives.year),
+      eq(classrooms.canEnroll, true),
       eq(electiveClassrooms.classroomId, classroomId),
       eq(electives.schoolYear, anoAtual),
       eq(electives.isActive, true)

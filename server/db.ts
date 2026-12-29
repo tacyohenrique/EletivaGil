@@ -173,10 +173,10 @@ export async function updateElective(
       .where(and(eq(electives.id, id), eq(electives.schoolYear, anoAtual))).for("update");
     if (!atual) return { status: "ausente" } as const;
     if (data.maxStudents !== undefined) {
-      const [row] = await tx.select({ total: sql<number>`count(*)` }).from(enrollments)
-        .where(eq(enrollments.electiveId, id));
-      if (Number(row.total) > data.maxStudents) {
-        return { status: "lotada", inscritos: Number(row.total) } as const;
+      const inscritos = await tx.select({ id: enrollments.id }).from(enrollments)
+        .where(eq(enrollments.electiveId, id)).for("update");
+      if (inscritos.length > data.maxStudents) {
+        return { status: "lotada", inscritos: inscritos.length } as const;
       }
     }
     if (salas) {
@@ -194,7 +194,7 @@ export async function updateElective(
     }
     if (Object.keys(data).length > 0) await tx.update(electives).set(data).where(eq(electives.id, id));
     return { status: "salva" } as const;
-  });
+  }, { isolationLevel: "read committed" });
 }
 
 // ─── Enrollments ─────────────────────────────────────────────────────────────
@@ -244,8 +244,13 @@ export const turmaDoAluno = (studentId: number) =>
   sql<number>`(select ${students.classroomId} from ${students} where ${students.id} = ${studentId})`;
 
 /** A eletiva precisa estar liberada para a sala em que o aluno está agora. */
-export const salaPodeEscolher = (studentId: number, electiveId: number) =>
-  and(eq(electiveClassrooms.electiveId, electiveId), eq(electiveClassrooms.classroomId, turmaDoAluno(studentId)));
+export const salaPodeEscolher = (studentId: number, electiveId: number, ano: number) =>
+  and(
+    eq(electiveClassrooms.electiveId, electiveId),
+    eq(electiveClassrooms.classroomId, turmaDoAluno(studentId)),
+    eq(classrooms.year, ano),
+    eq(classrooms.canEnroll, true),
+  );
 
 export async function enrollStudent(studentId: number, electiveId: number) {
   const db = await getDb();
@@ -256,19 +261,21 @@ export async function enrollStudent(studentId: number, electiveId: number) {
     const [elective] = await tx.select().from(electives)
       .where(and(eq(electives.id, electiveId), eq(electives.schoolYear, anoAtual))).for("update");
     if (!elective?.isActive) return "unavailable" as const;
-    const [liberada] = await tx.select().from(electiveClassrooms).where(salaPodeEscolher(studentId, electiveId)).limit(1);
+    const [liberada] = await tx.select({ id: classrooms.id }).from(electiveClassrooms)
+      .innerJoin(classrooms, eq(classrooms.id, electiveClassrooms.classroomId))
+      .where(salaPodeEscolher(studentId, electiveId, elective.year)).limit(1).for("update");
     if (!liberada) return "other_classroom" as const;
 
-    const [row] = await tx.select({ total: sql<number>`count(*)` })
-      .from(enrollments).where(eq(enrollments.electiveId, electiveId));
-    if (Number(row.total) >= elective.maxStudents) return "full" as const;
+    const inscritos = await tx.select({ id: enrollments.id })
+      .from(enrollments).where(eq(enrollments.electiveId, electiveId)).for("update");
+    if (inscritos.length >= elective.maxStudents) return "full" as const;
 
     // O índice único do aluno no ano decide quando dois cliques chegam juntos
     const [resultado] = await tx.insert(enrollments).ignore().values({
       studentId, electiveId, schoolYear: elective.schoolYear, classroomId: turmaDoAluno(studentId),
     });
     return resultado.affectedRows === 1 ? ("enrolled" as const) : ("already_enrolled" as const);
-  });
+  }, { isolationLevel: "read committed" });
 }
 
 export async function unenrollStudent(studentId: number, electiveId: number): Promise<void> {
