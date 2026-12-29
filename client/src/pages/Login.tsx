@@ -83,6 +83,7 @@ export default function Login() {
 
   // Quem já entrou não precisa preencher de novo
   const { student } = useStudentAuth();
+  const { data: naoParticipam = [] } = trpc.classrooms.notEnrolling.useQuery();
   const { data: administra } = trpc.admin.access.useQuery();
   useEffect(() => {
     if (administra || (administra === false && student)) navigate(paginaInicial(administra, voltar), { replace: true });
@@ -193,13 +194,15 @@ export default function Login() {
               ))}
             </div>
 
-            {/* Aviso ADM */}
-            <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-4">
-              <span className="text-lg leading-none mt-0.5">ℹ️</span>
-              <p className="text-sm text-amber-800">
-                <span className="font-semibold">Turmas 1° A DS e 1° B DS</span> não podem se inscrever em eletivas.
-              </p>
-            </div>
+            {/* Salas desligadas pela coordenação */}
+            {naoParticipam.length > 0 && (
+              <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-4">
+                <span className="text-lg leading-none mt-0.5">ℹ️</span>
+                <p className="text-sm text-amber-800">
+                  Não podem se inscrever em eletivas: <span className="font-semibold">{naoParticipam.join(", ")}</span>.
+                </p>
+              </div>
+            )}
 
             {/* Bloco PE — desktop only */}
             <div className="hidden lg:flex items-center gap-4 p-4 bg-white rounded-2xl border border-gray-100 shadow-sm">
