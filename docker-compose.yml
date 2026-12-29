@@ -1,36 +1,13 @@
 services:
 
-  # ── MySQL ──────────────────────────────────────────────────────────────────
-  mysql:
-    image: mysql:8.0
-    container_name: eletiva_mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Configure MYSQL_ROOT_PASSWORD no .env}
-      MYSQL_DATABASE: eletiva_gil
-      MYSQL_USER: eletiva_user
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Configure MYSQL_PASSWORD no .env}
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      # Pela rede: o socket responde antes de o banco aceitar conexões da aplicação
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:?Configure MYSQL_ROOT_PASSWORD no .env}"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-
   # ── Migrações: criam ou atualizam as tabelas antes de a aplicação iniciar ──
   migrar:
     build:
       context: .
       dockerfile: Dockerfile
     command: ["node", "dist/migrate.js"]
-    depends_on:
-      mysql:
-        condition: service_healthy
     environment:
-      DATABASE_URL: mysql://eletiva_user:${MYSQL_PASSWORD:?Configure MYSQL_PASSWORD no .env}@mysql:3306/eletiva_gil?allowPublicKeyRetrieval=true
+      DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL no .env}
 
   # ── App ────────────────────────────────────────────────────────────────────
   app:
@@ -43,7 +20,7 @@ services:
       migrar:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: mysql://eletiva_user:${MYSQL_PASSWORD:?Configure MYSQL_PASSWORD no .env}@mysql:3306/eletiva_gil?allowPublicKeyRetrieval=true
+      DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL no .env}
       JWT_SECRET: ${JWT_SECRET:?Configure JWT_SECRET no .env}
       NODE_ENV: production
       PORT: 3000
@@ -72,5 +49,4 @@ services:
       - nginx_cache:/var/cache/nginx
 
 volumes:
-  mysql_data:
   nginx_cache:
