@@ -4,7 +4,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { camposEletiva } from "./eletiva";
+import { camposEletiva, participaDasEletivas } from "./eletiva";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
@@ -110,9 +110,8 @@ export const appRouter = router({
 
         limparFalhas(matricula);
 
-        // As turmas do 1º ano de DS não participam das eletivas
         const classroom = await getClassroomById(student.classroomId);
-        if (classroom?.year === 1 && classroom.track === "DS" && !student.isAdmin) {
+        if (!student.isAdmin && (!classroom || !participaDasEletivas(student, classroom))) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "Sua turma não pode se inscrever em eletivas",
@@ -202,6 +201,9 @@ export const appRouter = router({
         if (!classroom) throw new TRPCError({ code: "NOT_FOUND", message: "Turma não encontrada" });
 
         // Check if enrollment period is active
+        if (!participaDasEletivas(student, classroom)) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Você não pode se inscrever em eletivas" });
+        }
         const isOpen = await isEnrollmentPeriodActive(classroom.year);
         if (!isOpen) {
           throw new TRPCError({

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { TrpcContext } from "./_core/context";
 import { appRouter } from "./routers";
-import { camposEletiva } from "./eletiva";
+import { camposEletiva, participaDasEletivas } from "./eletiva";
 
 const admin = appRouter.createCaller({
   user: { id: 1, role: "admin" } as TrpcContext["user"],
@@ -42,4 +42,14 @@ it("registra o erro interno sem expor detalhes ao administrador", async () => {
   } finally {
     vi.restoreAllMocks();
   }
+});
+
+it.each([
+  [false, 1, "DS", false],
+  [false, 1, "ADM", true],
+  [false, 2, "DS", true],
+  [false, 3, "DS", true],
+  [true, 2, "ADM", false],
+] as const)("participação para administrador=%s, ano=%i, curso=%s", (isAdmin, year, track, esperado) => {
+  expect(participaDasEletivas({ isAdmin }, { year, track })).toBe(esperado);
 });

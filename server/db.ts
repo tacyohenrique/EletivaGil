@@ -14,6 +14,7 @@ import {
   type InsertElective,
   type Student,
 } from "../drizzle/schema";
+import { participaDasEletivas } from "./eletiva";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -92,9 +93,10 @@ export async function getStudentById(id: number): Promise<Student | undefined> {
 export async function getStudentsWithEnrollment() {
   const db = await getDb();
   if (!db) return [];
-  return db
+  const alunos = await db
     .select({
       id: students.id,
+      isAdmin: students.isAdmin,
       name: students.name,
       matricula: students.matricula,
       classroomName: classrooms.name,
@@ -109,6 +111,9 @@ export async function getStudentsWithEnrollment() {
     .leftJoin(enrollments, eq(enrollments.studentId, students.id))
     .leftJoin(electives, eq(enrollments.electiveId, electives.id))
     .orderBy(classrooms.year, classrooms.track, classrooms.section, students.name);
+  return alunos
+    .filter(aluno => participaDasEletivas(aluno, aluno))
+    .map(({ isAdmin, ...aluno }) => aluno);
 }
 
 // ─── Classrooms ──────────────────────────────────────────────────────────────

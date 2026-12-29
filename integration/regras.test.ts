@@ -27,10 +27,10 @@ const visitante = () =>
     res: { cookie: vi.fn(), clearCookie: vi.fn() } as unknown as TrpcContext["res"],
   });
 
-async function novoAluno(isAdmin = false) {
+async function novoAluno(isAdmin = false, classroomId = turma) {
   const matricula = nanoid(10).toUpperCase();
   const [{ id }] = await db.insert(students).values({
-    matricula, name: "Pessoa Fictícia", birthDate: new Date("2008-05-10T12:00:00Z"), classroomId: turma, isAdmin,
+    matricula, name: "Pessoa Fictícia", birthDate: new Date("2008-05-10T12:00:00Z"), classroomId, isAdmin,
   }).$returningId();
   const token = nanoid(48);
   await createStudentSession(id, token, new Date(Date.now() + hora));
@@ -98,6 +98,31 @@ describe("inscrição do aluno", () => {
 });
 
 describe("administração", () => {
+  it("conta apenas participantes e preserva a inscrição em trocas incompatíveis", async () => {
+    const { caller: admin, id: administrador } = await novoAluno(true);
+    const [{ id: primeiroDS }] = await db.insert(classrooms).values({
+      number: 3, year: 1, track: "DS", section: "A", name: "DS", color: "Azul", colorHex: "#0000ff",
+    }).$returningId();
+    const excluido = await novoAluno(false, primeiroDS);
+    const aluno = await novoAluno();
+    const ids = [administrador, excluido.id, aluno.id];
+    const lista = async () => (await admin.admin.listStudents()).filter(a => ids.includes(a.id));
+    expect(await lista()).toMatchObject([{ id: aluno.id, electiveId: null }]);
+    const { electiveId: outroAno } = await admin.adminExtended.createElective({
+      name: "Arte", teacherName: "Docente", year: 1, track: "DS", maxStudents: 20,
+    });
+    const mover = (studentId: number, electiveId: number) =>
+      admin.adminExtended.moveStudentToElective({ studentId, electiveId });
+    await expect(mover(excluido.id, outroAno)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(mover(administrador, eletivaDS)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await mover(aluno.id, eletivaDS);
+    for (const destino of [outroAno, eletivaADM]) {
+      await expect(mover(aluno.id, destino)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(await lista()).toMatchObject([{ id: aluno.id, electiveId: eletivaDS }]);
+    }
+    await admin.adminExtended.removeStudentFromElective({ studentId: aluno.id });
+  });
+
   it("reconhece o administrador e recusa o aluno comum", async () => {
     const aluno = await novoAluno();
     const admin = await novoAluno(true);
