@@ -46,7 +46,8 @@ export default function SchoolYearBar({ anos, ano, onEscolher }: {
                 <AlertDialogTitle>Abrir o ano letivo de {proximo}?</AlertDialogTitle>
                 <AlertDialogDescription>
                   Eletivas, períodos e inscrições começam vazios em {proximo}, e todos os alunos podem escolher de novo.
-                  O que foi feito em {atual} continua aqui, só para consulta. Não dá para voltar atrás.
+                  O que foi feito em {atual} continua aqui, só para consulta. Os alunos só mudam de sala
+                  quando você usar "Passar alunos de ano", na aba Salas. Não dá para voltar atrás.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
