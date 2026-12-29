@@ -34,7 +34,7 @@ function PEStripe({ h = "5px" }: { h?: string }) {
 
 function GovBar() {
   return (
-    <div style={{ background: PE.blue }} className="w-full">
+    <div role="region" aria-label="Governo de Pernambuco" style={{ background: PE.blue }} className="w-full">
       <div className="container mx-auto px-4 h-10 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img src="/images/governo.png" alt="Governo PE" className="h-7 w-auto object-contain"
@@ -200,7 +200,7 @@ function PeriodsTab() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between">
         <div>
           <h3 className="font-bold text-lg text-gray-900">Períodos de Inscrição</h3>
           <p className="text-sm text-gray-600 mt-0.5">Gerencie quando cada ano pode se inscrever</p>
@@ -361,7 +361,7 @@ function StudentsDialog({ electiveId, electiveName, open, onClose }: { electiveI
   const { data: students = [], isLoading } = trpc.admin.listStudentsInElective.useQuery({ electiveId }, { enabled: open });
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto rounded-2xl">
+      <DialogContent tabIndex={0} className="max-w-2xl max-h-[80vh] overflow-y-auto rounded-2xl break-words">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-bold">
             <Users className="w-4 h-4" style={{ color: PE.blue }} />Alunos — {electiveName}
@@ -372,7 +372,7 @@ function StudentsDialog({ electiveId, electiveName, open, onClose }: { electiveI
         ) : students.length === 0 ? (
           <div className="text-center py-10 text-gray-600"><Users className="w-10 h-10 mx-auto mb-3 opacity-20" /><p>Nenhum aluno inscrito</p></div>
         ) : (
-          <Table>
+          <Table className="admin-list">
             <TableHeader>
               <TableRow><TableHead>#</TableHead><TableHead>Aluno</TableHead><TableHead>Matrícula</TableHead><TableHead>Turma</TableHead><TableHead>Inscrito em</TableHead></TableRow>
             </TableHeader>
@@ -421,7 +421,7 @@ function ElectiveRow({ elective, onEdit, onViewStudents, onToggle, isLoading }: 
         </div>
       </TableCell>
       <TableCell>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button variant="ghost" size="sm" onClick={onViewStudents} className="h-8 px-2.5 rounded-lg text-xs hover:bg-blue-50" style={{ color: PE.blue }}>
             <Users className="w-3.5 h-3.5 mr-1" />Ver alunos
           </Button>
@@ -449,7 +449,7 @@ function YearPanel({ year, electives, onRefetch }: { year: number; electives: El
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h3 className="font-bold text-base text-gray-900">{year}° Ano — Eletivas</h3>
           <p className="text-xs text-gray-600">{yearElectives.length} eletiva(s)</p>
@@ -464,7 +464,7 @@ function YearPanel({ year, electives, onRefetch }: { year: number; electives: El
         </div>
       ) : (
         <div className="border border-gray-100 rounded-2xl overflow-hidden shadow-sm">
-          <Table>
+          <Table className="admin-list">
             <TableHeader>
               <TableRow className="bg-gray-50/80">
                 <TableHead className="font-semibold text-gray-600">Eletiva</TableHead>
@@ -533,7 +533,7 @@ export default function Admin() {
         <main className="flex-1 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl shadow-xl border border-gray-100 w-full max-w-sm overflow-hidden">
             <div style={{ background: PE.blue }} className="px-7 pt-6 pb-5">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
                   <ShieldCheck className="w-5 h-5 text-white" />
                 </div>
@@ -555,7 +555,7 @@ export default function Admin() {
                   <button
                     className="w-full py-3.5 rounded-xl font-bold text-white transition-opacity hover:opacity-90"
                     style={{ background: PE.blue }}
-                    onClick={() => navigate("/login")}>
+                    aria-label="Voltar" onClick={() => navigate("/login")}>
                     Ir para a entrada
                   </button>
                 </>
@@ -565,12 +565,12 @@ export default function Admin() {
         </main>
 
         <footer style={{ background: PE.blue }}>
-          <div className="container mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="container mx-auto px-4 py-3 flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="flex items-center gap-3">
               <img src="/images/governo.png" alt="" className="h-7 w-auto object-contain" onError={e => { (e.target as HTMLImageElement).style.display="none"; }} />
               <img src="/images/bandeira.png" alt="" className="h-6 w-auto object-contain rounded" onError={e => { (e.target as HTMLImageElement).style.display="none"; }} />
             </div>
-            <p className="text-white/80 text-xs">Governo do Estado de Pernambuco — Secretaria de Educação</p>
+            <p className="text-white/80 text-xs text-center">Governo do Estado de Pernambuco — Secretaria de Educação</p>
           </div>
           <PEStripe h="4px" />
         </footer>
@@ -660,7 +660,7 @@ export default function Admin() {
       {/* Header */}
       <header style={{ background: PE.blue }} className="sticky top-0 z-50 shadow-lg">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="w-9 h-9 bg-white/15 rounded-xl flex items-center justify-center">
               <ShieldCheck className="w-5 h-5 text-white" />
             </div>
@@ -672,7 +672,7 @@ export default function Admin() {
           <div className="flex items-center gap-2">
             <img src="/images/governo.png" alt="" className="h-7 w-auto object-contain hidden md:block mr-1"
               onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-            <Button variant="ghost" size="sm" className="text-white/70 hover:text-white hover:bg-white/10 rounded-lg" onClick={() => navigate("/login")}>
+            <Button variant="ghost" size="sm" className="text-white/70 hover:text-white hover:bg-white/10 rounded-lg" aria-label="Voltar" onClick={() => navigate("/login")}>
               <ArrowLeft className="w-4 h-4 mr-1.5" /><span className="hidden sm:inline">Voltar</span>
             </Button>
             <Button variant="ghost" size="sm" className="text-white/70 hover:text-white hover:bg-white/10 rounded-lg"
@@ -705,7 +705,7 @@ export default function Admin() {
 
         {/* Export */}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => exportar("excel")} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-0" disabled={exportando}>
+          <Button onClick={() => exportar("excel")} className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white border-0" disabled={exportando}>
             <FileSpreadsheet className="w-4 h-4 mr-2" />Exportar Excel
           </Button>
           <Button onClick={() => exportar("pdf")} variant="outline" className="rounded-xl border-2 hover:bg-blue-50 font-semibold"
@@ -724,7 +724,7 @@ export default function Admin() {
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             <Tabs defaultValue="periodos">
               <div className="px-6 pt-5 pb-0 border-b border-gray-100">
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <h2 className="font-black text-gray-900 text-base">Gerenciamento</h2>
                   <Button size="sm" className="rounded-xl border-0 text-white" style={{ background: PE.blue }} onClick={() => setCreating(true)}>
                     <Plus className="w-4 h-4 mr-1.5" />Nova eletiva

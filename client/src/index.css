@@ -238,3 +238,33 @@ h1, h2, h3, h4, h5, h6 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* As listas administrativas mantêm as mesmas ações em cartões e tabelas. */
+.admin-list td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 64rem) {
+  .admin-list, .admin-list tbody, .admin-list td {
+    display: block;
+  }
+  .admin-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0.5rem;
+    padding: 0.5rem;
+    border: 1px solid #dbe2ea;
+    border-radius: 0.875rem;
+  }
+  .admin-list td {
+    padding: 0.25rem;
+  }
+}
