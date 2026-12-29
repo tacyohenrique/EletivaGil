@@ -39,6 +39,7 @@ import {
 import { situacaoDoPeriodo } from "./periodo";
 import { broadcast } from "./vacancies";
 import { adminExtendedRouter } from "./routers-extended";
+import { importRouter } from "./routers-importacao";
 import { classroomsRouter, conferirSalas, salasEscolhidas } from "./routers-salas";
 import { eletivasDaSala, rotuloDaSala, salasPorEletiva } from "./salas";
 import { limparFalhas, minutosDeEspera, registrarFalha } from "./login-limit";
@@ -372,6 +373,7 @@ export const appRouter = router({
 
   // ─── Salas e virada de turmas ──────────────────────────────────────────────
   classrooms: classroomsRouter,
+  students: importRouter,
 });
 
 export type AppRouter = typeof appRouter;
