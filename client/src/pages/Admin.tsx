@@ -17,7 +17,7 @@ import { useLocation } from "wouter";
 import * as XLSX from "xlsx";
 import HistoryTab from "@/pages/admin/HistoryTab";
 import StudentsTab from "@/pages/admin/StudentsTab";
-import { escaparHtml, nomeDeAba } from "@/lib/relatorio";
+import { listasDoPdf, nomeDeAba } from "@/lib/relatorio";
 
 /* ─── PE Brand ─────────────────────────────────────────────────────────────── */
 const PE = {
@@ -494,7 +494,7 @@ export default function Admin() {
   });
 
   const { data: electives = [], isLoading, refetch } = trpc.admin.listElectives.useQuery(undefined, { enabled: !!isAuth });
-  const { data: report = [] } = trpc.admin.fullReport.useQuery(undefined, { enabled: !!isAuth });
+  const { data: report = [], isSuccess: relatorioCarregado } = trpc.admin.fullReport.useQuery(undefined, { enabled: !!isAuth });
 
   /* ── Login Gate ── */
   if (!isAuth) {
@@ -589,7 +589,6 @@ export default function Admin() {
 
   /* ── Export PDF ── */
   const exportPDF = () => {
-    const yl: Record<number,string> = {1:"1° Ano",2:"2° Ano",3:"3° Ano"};
     let html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"/><title>Relatório Eletivas</title><style>
       body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:20px}
       .stripe{height:5px;background:linear-gradient(90deg,#003087 65%,#F5C518 65% 80%,#C8102E 80%);margin-bottom:12px}
@@ -597,6 +596,7 @@ export default function Admin() {
       .gov h1{font-size:16px;margin:0}.gov p{font-size:10px;margin:2px 0 0;opacity:.8}
       h2{color:#003087;font-size:14px;margin-top:24px;border-bottom:2px solid #003087;padding-bottom:4px}
       h3{color:#444;font-size:12px;margin-top:16px}
+      h2,h3{break-after:avoid} tr{break-inside:avoid}
       table{width:100%;border-collapse:collapse;margin-bottom:12px}
       th{background:#003087;color:white;padding:5px 8px;text-align:left}
       td{padding:4px 8px;border-bottom:1px solid #e5e7eb}
@@ -605,20 +605,7 @@ export default function Admin() {
     <div class="stripe"></div>
     <div class="gov"><h1>ELETIVA GIL — Relatório de Inscrições</h1><p>ETE GIL RODRIGUES— Governo do Estado de Pernambuco — Secretaria de Educação</p></div>
     <p style="color:#666;font-size:10px;margin-bottom:20px">Gerado em: ${new Date().toLocaleString("pt-BR")} | Total: ${report.length} inscrições</p>`;
-    for (const year of [1,2,3]) {
-      const yd = report.filter(r => r.electiveYear === year);
-      if (!yd.length) continue;
-      html += `<h2>${yl[year]}</h2>`;
-      const names = Array.from(new Set(yd.map(r => r.electiveName)));
-      for (const n of names) {
-        const d = yd.filter(r => r.electiveName === n);
-        html += `<h3>${escaparHtml(n)} — ${escaparHtml(d[0]?.teacherName)} (${d.length} alunos)</h3>
-          <table><thead><tr><th>#</th><th>Aluno</th><th>Matrícula</th><th>Turma</th><th>Inscrito em</th></tr></thead><tbody>
-          ${d.map((r,i) => `<tr><td>${i+1}</td><td>${escaparHtml(r.studentName)}</td><td>${escaparHtml(r.studentMatricula)}</td><td>${escaparHtml(r.classroomName)}</td><td>${new Date(r.enrolledAt).toLocaleDateString("pt-BR")}</td></tr>`).join("")}
-          </tbody></table>`;
-      }
-    }
-    html += `</body></html>`;
+    html += listasDoPdf(electives, report) + "</body></html>";
     const w = window.open("","_blank");
     if (!w) {
       toast.error("Permita janelas neste site para abrir o relatório.");
@@ -686,7 +673,7 @@ export default function Admin() {
             <FileSpreadsheet className="w-4 h-4 mr-2" />Exportar Excel
           </Button>
           <Button onClick={exportPDF} variant="outline" className="rounded-xl border-2 hover:bg-blue-50 font-semibold"
-            style={{ color: PE.blue, borderColor: PE.blue }} disabled={!report.length}>
+            style={{ color: PE.blue, borderColor: PE.blue }} disabled={!electives.length || !relatorioCarregado}>
             <FileText className="w-4 h-4 mr-2" />Exportar PDF
           </Button>
           {!report.length && <p className="text-xs text-gray-600 self-center">Sem inscrições registradas</p>}
