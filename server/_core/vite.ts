@@ -19,20 +19,25 @@ export async function setupVite(app: Express, server: Server) {
     appType: "custom",
   });
 
+  // Recarrega o modelo só quando o arquivo muda, nunca por requisição.
+  const index = path.resolve(import.meta.dirname, "../..", "client", "index.html");
+  let html = await fs.promises.readFile(index, "utf-8");
+  vite.watcher.add(index);
+  vite.watcher.on("all", (event, file) => {
+    if ((event === "change" || event === "add") && path.resolve(file) === index) {
+      try {
+        html = fs.readFileSync(index, "utf-8");
+      } catch (error) {
+        console.error("Falha ao atualizar o HTML de desenvolvimento", error);
+      }
+    }
+  });
   app.use(vite.middlewares);
   app.use(async (req, res, next) => {
     const url = req.originalUrl;
 
     try {
-      const clientTemplate = path.resolve(
-        import.meta.dirname,
-        "../..",
-        "client",
-        "index.html"
-      );
-
-      // always reload the index.html file from disk incase it changes
-      let template = await fs.promises.readFile(clientTemplate, "utf-8");
+      let template = html;
       template = template.replace(
         `src="/src/main.tsx"`,
         `src="/src/main.tsx?v=${nanoid()}"`
