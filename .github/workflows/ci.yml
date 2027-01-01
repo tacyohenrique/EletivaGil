@@ -59,7 +59,11 @@ jobs:
         run: |
           docker run -d --name eletiva -e JWT_SECRET=somente-para-este-teste -p 127.0.0.1:3000:3000 eletiva-gil:teste
           for _ in $(seq 30); do
-            curl -sf http://127.0.0.1:3000/login > /dev/null && exit 0
+            if curl -fsS http://127.0.0.1:3000/login -o /tmp/login.html &&
+               curl -fsS http://127.0.0.1:3000/ -o /tmp/root.html &&
+               grep -q 'id="root"' /tmp/login.html && cmp /tmp/login.html /tmp/root.html; then
+              exit 0
+            fi
             sleep 1
           done
           docker logs eletiva
